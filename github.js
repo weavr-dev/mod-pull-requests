@@ -23,8 +23,8 @@ export const typed = (also) => (also ?? "").split(/[\s,]+/).filter(isName).slice
 const scopeOf = (names) => names.map((name) => (name.includes("/") ? `repo:${name}` : `user:${name}`)).join(" ");
 
 const MARKS = "checkRunCountsByState { state count } statusContextCountsByState { state count }";
-const FACTS = `number title url state isDraft createdAt updatedAt headRefOid baseRefName mergeable reviewDecision author { login } repository { nameWithOwner } autoMergeRequest { mergeMethod } latestOpinionatedReviews(first: 20, writersOnly: true) { nodes { state author { login } commit { oid } } } statusCheckRollup { state contexts(first: 1) { ${MARKS} } }`;
-const CHANGED = `number title url state merged closedAt repository { nameWithOwner } author { login } comments(last: 5) { nodes { id createdAt author { login } } } reviews(last: 5) { nodes { id submittedAt state author { login } } }`;
+const FACTS = `number title url state isDraft createdAt updatedAt headRefOid baseRefName mergeable reviewDecision author { login } repository { nameWithOwner viewerPermission } autoMergeRequest { mergeMethod } latestOpinionatedReviews(first: 20, writersOnly: true) { nodes { state author { login } commit { oid } } } statusCheckRollup { state contexts(first: 1) { ${MARKS} } }`;
+const CHANGED = `number title url state merged closedAt repository { nameWithOwner viewerPermission } author { login } comments(last: 5) { nodes { id createdAt author { login } } } reviews(last: 5) { nodes { id submittedAt state author { login } } }`;
 
 const search = (name, words, facts, first = MOST) =>
   `${name}: search(type: ISSUE, first: ${first}, query: ${JSON.stringify(words)}) { issueCount${facts ? ` nodes { ... on PullRequest { ${facts} } }` : ""} }`;
@@ -92,12 +92,14 @@ function readMarks(contexts) {
 }
 
 const time = (text) => (text ? Date.parse(text) : null);
+const WRITERS = ["ADMIN", "MAINTAIN", "WRITE"];
+const mayWrite = (repository) => WRITERS.includes(repository.viewerPermission);
 const reviewsOf = (pr) => (pr.latestOpinionatedReviews?.nodes ?? []).filter((one) => ["APPROVED", "CHANGES_REQUESTED"].includes(one?.state));
 const isGood = (pr) => Number.isInteger(pr?.number) && isPlace(pr.repository?.nameWithOwner);
 
 const readPull = (pr, me) => ({
   repository: pr.repository.nameWithOwner, number: pr.number, title: pr.title, address: pr.url,
-  by: pr.author?.login ?? null, own: pr.author?.login === me, draft: pr.isDraft,
+  by: pr.author?.login ?? null, own: pr.author?.login === me, write: mayWrite(pr.repository), draft: pr.isDraft,
   created: time(pr.createdAt), updated: time(pr.updatedAt), oid: pr.headRefOid, base: pr.baseRefName,
   conflicts: pr.mergeable === "CONFLICTING", review: pr.reviewDecision ?? null,
   approvals: reviewsOf(pr).filter((one) => one.state === "APPROVED").length, later: Boolean(pr.autoMergeRequest),
@@ -111,7 +113,7 @@ function readChanged(pr, me) {
   ];
   return {
     repository: pr.repository.nameWithOwner, number: pr.number, title: pr.title, address: pr.url,
-    state: pr.merged ? "merged" : pr.state.toLowerCase(), closed: pr.closedAt, own: pr.author?.login === me,
+    state: pr.merged ? "merged" : pr.state.toLowerCase(), closed: pr.closedAt, own: pr.author?.login === me, write: mayWrite(pr.repository),
     // An agent that writes a comment must not wake itself.
     said: said.filter((one) => one.by !== me),
   };
@@ -167,7 +169,6 @@ function newest(jobs) {
 }
 
 const WAYS = { squash: "squashMergeAllowed", merge: "mergeCommitAllowed", rebase: "rebaseMergeAllowed" };
-const WRITERS = ["ADMIN", "MAINTAIN", "WRITE"];
 
 export function readOne({ data }, repository) {
   const me = data.viewer.login;
@@ -180,7 +181,7 @@ export function readOne({ data }, repository) {
     one: {
       ...readPull(pr, me), asked: repository, state: pr.state.toLowerCase(), status: pr.mergeStateStatus, unknown: pr.mergeable === "UNKNOWN",
       ways: Object.keys(WAYS).filter((way) => of[WAYS[way]]).sort((a, b) => (b === usual) - (a === usual)),
-      write: WRITERS.includes(of.viewerPermission), queue: pr.isMergeQueueEnabled === true, canUpdate: pr.viewerCanUpdateBranch === true, canWait: pr.viewerCanEnableAutoMerge === true,
+      write: mayWrite(of), queue: pr.isMergeQueueEnabled === true, canUpdate: pr.viewerCanUpdateBranch === true, canWait: pr.viewerCanEnableAutoMerge === true,
       canRemove: pr.viewerCanDeleteHeadRef === true && pr.isCrossRepository === false && !of.deleteBranchOnMerge, removes: of.deleteBranchOnMerge === true,
       labels: pr.labels.nodes.map((one) => one.name),
       // Somebody whom GitHub does not name is still waited for, but there is nothing to show.

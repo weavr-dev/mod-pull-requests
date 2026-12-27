@@ -17,7 +17,7 @@ const MOST = 400;
 export function news(before, { open, changed }, since) {
   const known = new Map(Object.entries(before ?? {}));
   const events = [];
-  const add = (pr, what, by = null) => events.push({ repository: pr.repository, number: pr.number, address: pr.address, what, by });
+  const add = (pr, what, by = null) => events.push({ repository: pr.repository, number: pr.number, address: pr.address, write: pr.write, what, by });
   const late = (time) => !time || time > since;
   for (const pr of changed) {
     const old = known.get(pr.address);
@@ -48,5 +48,6 @@ export function sentence({ repository, number, what, by }, language) {
 }
 
 /** For an agent: only what happened. A login and the name of a repository are words that strangers
- * chose, so the one is left out, and without a plain name there is no line. */
-export const line = (event) => (isPlace(event.repository) ? sentence({ ...event, by: null }, "en") : null);
+ * chose, so the one is left out, and without a plain name there is no line. It hears only of a
+ * repository in which its owner may write. */
+export const line = (event) => (event.write && isPlace(event.repository) ? sentence({ ...event, by: null }, "en") : null);

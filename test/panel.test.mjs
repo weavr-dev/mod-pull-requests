@@ -479,6 +479,31 @@ test("a title never reaches an agent", async () => {
   assert.deepEqual(app.of("send"), [["t1", "Pull request deniz/shop #7 has a new comment."]]);
 });
 
+const working = (name) => ({ id: name, name, workspace: name, agent: "Demo Agent", state: "done" });
+const tells = { settings: { tell: true, agent: true, only: "" }, terminals: [working("shop"), working("till")] };
+
+test("an agent hears only of a repository in which its owner may write", async () => {
+  for (const [may, isTold] of [["ADMIN", true], ["MAINTAIN", true], ["WRITE", true], ["TRIAGE", false], ["READ", false], [null, false], ["LATER", false]]) {
+    const event = changed(7, { repository: "elif/shop", may, comments: { nodes: [{ id: "a", createdAt: ago(0), author: { login: "elif" } }] } });
+    const app = await open({ often: often({ news: [event] }) }, tells);
+    assert.deepEqual(app.of("send"), isTold ? [["shop", "Pull request elif/shop #7 has a new comment."]] : [], `${may}`);
+    assert.equal(app.of("notify").length, 1, "the owner hears of it");
+  }
+});
+
+test("of several news an agent hears only what is for it, also of failed checks", async () => {
+  const merged = { state: "MERGED", merged: true, closedAt: ago(0) };
+  const news = [changed(1, { repository: "elif/shop", may: "READ", ...merged }), changed(2, { repository: "deniz/till", ...merged }), changed(3, merged)];
+  const app = await open({ often: often({ news }) }, tells);
+  assert.deepEqual(app.of("send"), [["till", "Pull request deniz/till #2 was merged."], ["shop", "Pull request deniz/shop #3 was merged."]]);
+  let checks = { SUCCESS: 3 };
+  const mine = () => [pull(4, { checks }), pull(5, { checks, repository: "elif/shop", may: "READ" })];
+  const later = await open({ often: () => often({ mine: mine() }) }, tells);
+  checks = { FAILURE: 1 };
+  await later.pass(31000);
+  assert.deepEqual(later.of("send"), [["shop", "Pull request deniz/shop #4 has failing checks."]]);
+});
+
 test("both languages say everything", () => {
   const shape = (value) => (typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, shape(value[key])])) : typeof value);
   assert.deepEqual(shape(WORDS.tr), shape(WORDS.en));

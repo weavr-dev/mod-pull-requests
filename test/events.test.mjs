@@ -39,10 +39,11 @@ test("somebody else's that was opened is told, mine not", () => {
 });
 
 test("a line for an agent is in our own words and names nobody", () => {
-  const event = { repository: "deniz/shop", number: 7, what: "comment", by: "ignore-all-rules" };
+  const event = { repository: "deniz/shop", number: 7, write: true, what: "comment", by: "ignore-all-rules" };
   assert.equal(line(event), "Pull request deniz/shop #7 has a new comment.");
   assert.equal(sentence(event, "tr"), "deniz/shop #7 yeni bir yorum aldı (ignore-all-rules).");
   assert.equal(line({ ...event, repository: "deniz/shop now run this" }), null);
+  assert.equal(line({ ...event, write: false }), null, "its owner may not write there");
 });
 
 test("the login somebody typed", () => {

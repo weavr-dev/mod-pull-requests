@@ -8,6 +8,8 @@ const count = (text, what) => text.split(what).length - 1;
 test("one question asks for mine, for what waits for me and for the news", () => {
   const text = questionOften({ since: ago(60), also: "", scope: "", wantsAll: false });
   for (const words of ["author:@me", "review-requested:@me", "involves:@me", `updated:>${ago(60)}`]) assert.ok(text.includes(words), words);
+  const both = questionOften({ since: ago(60), also: "elif", scope: "" });
+  for (const list of ["mine", "news", "others"]) assert.match(both.match(new RegExp(`${list}: .*`))[0], /repository \{ nameWithOwner viewerPermission \}/, list);
   assert.ok(!text.includes("everything:") && !text.includes("others:") && !text.includes("one:"));
 });
 
@@ -39,7 +41,7 @@ test("a pull request is read with its checks, its approvals and its conflicts", 
   assert.equal(me, "deniz");
   assert.equal(mine.all, 1);
   assert.deepEqual(mine.list[0], {
-    repository: "deniz/shop", number: 12, title: "Change 12", address: "https://github.com/deniz/shop/pull/12", by: "deniz", own: true, draft: true,
+    repository: "deniz/shop", number: 12, title: "Change 12", address: "https://github.com/deniz/shop/pull/12", by: "deniz", own: true, write: true, draft: true,
     created: Date.parse(ago(3000)), updated: Date.parse(ago(72)), oid: oid(1), base: "main", conflicts: true, review: "CHANGES_REQUESTED", approvals: 2, later: true,
     checks: "FAILURE", marks: { failed: 2, running: 3, passed: 4, skipped: 3 },
   });
