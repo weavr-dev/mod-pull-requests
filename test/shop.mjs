@@ -22,20 +22,20 @@ export const review = (login, state = "APPROVED", at = oid(1)) => ({ state, auth
 
 /** One of a list, as the search gives it. */
 export function pull(number, more = {}) {
-  const { repository = "deniz/shop", by = "deniz", checks = { SUCCESS: 3 }, reviews = [], ...rest } = more;
+  const { repository = "deniz/shop", may = "ADMIN", by = "deniz", checks = { SUCCESS: 3 }, reviews = [], ...rest } = more;
   return {
     number, title: `Change ${number}`, url: `https://github.com/${repository}/pull/${number}`, state: "OPEN", isDraft: false,
     createdAt: ago(3000), updatedAt: ago(60 + number), headRefOid: oid(1), baseRefName: "main", mergeable: "MERGEABLE", reviewDecision: null,
-    author: by && { login: by }, repository: { nameWithOwner: repository }, autoMergeRequest: null,
+    author: by && { login: by }, repository: { nameWithOwner: repository, viewerPermission: may }, autoMergeRequest: null,
     latestOpinionatedReviews: { nodes: reviews }, statusCheckRollup: rollup(checks), ...rest,
   };
 }
 
 export const changed = (number, more = {}) => {
-  const { repository = "deniz/shop", by = "deniz", ...rest } = more;
+  const { repository = "deniz/shop", may = "ADMIN", by = "deniz", ...rest } = more;
   return {
     number, title: `Change ${number}`, url: `https://github.com/${repository}/pull/${number}`, state: "OPEN", merged: false, closedAt: null,
-    repository: { nameWithOwner: repository }, author: { login: by }, comments: { nodes: [] }, reviews: { nodes: [] }, ...rest,
+    repository: { nameWithOwner: repository, viewerPermission: may }, author: { login: by }, comments: { nodes: [] }, reviews: { nodes: [] }, ...rest,
   };
 };
 

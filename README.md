@@ -65,18 +65,18 @@ Open the card. The workflow that failed is on top. Click a job for its log, or p
 | `run`: `gh` | To ask GitHub. A program can do everything you can. This mod starts only `gh api graphql` to read, `gh config get user` to notice another login, and, after you pressed something, `gh pr merge`, `gh run rerun` or `gh api` to update a branch |
 | `notify` | To tell you what is new |
 | `terminals` | To find the agent that works in the workspace named like the repository |
-| `send` | To tell that agent what happened. Off until you switch it on. Weavr shows you every line first, unless you turn on “Lines for agents without asking” for this mod |
+| `send` | To tell that agent what happened, if you may write in the repository. Off until you switch it on. Weavr shows you every line first, unless you turn on “Lines for agents without asking” for this mod |
 
 Nothing at GitHub is changed unless you press for it. It never merges past the rules of a branch.
 
-**Words of strangers.** Anybody can write a title or a comment, and an agent may take it for a task. So an agent only hears what happened, in the words of this mod: “Pull request deniz/shop #12 has a new comment.”
+**Words of strangers.** Anybody can write a title or a comment, and an agent may take it for a task. So an agent only hears what happened, in the words of this mod: “Pull request deniz/shop #12 has a new comment.” And it hears only of repositories in which you may write. Of all others only you are told.
 
 ## Settings
 
 | Setting | At first |
 | --- | --- |
 | Tell me | on |
-| Also tell the agent in the workspace named like the repository | off |
+| Also tell the agent in the workspace named like your repository | off |
 | Also every pull request of (owner or owner/repository) | empty |
 | Only this GitHub account | empty: the one `gh` uses |
 
