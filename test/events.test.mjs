@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isLogin, isOther, line, named, news, sentence } from "../events.js";
-import { readOften } from "../github.js";
+import { line, news, sentence } from "../events.js";
+import { isLogin, readOften } from "../github.js";
 import { ago, changed, often, pull } from "./shop.mjs";
 
 const SINCE = ago(30);
@@ -47,7 +47,5 @@ test("a line for an agent is in our own words and names nobody", () => {
 });
 
 test("the login somebody typed", () => {
-  assert.deepEqual([named(" @deniz "), named(""), named(undefined)], ["deniz", null, null]);
-  assert.deepEqual([isOther("Deniz", "deniz"), isOther("elif", "deniz"), isOther(null, "deniz")], [false, true, false]);
   assert.deepEqual([isLogin("deniz-1"), isLogin("deniz; rm"), isLogin("-x")], [true, false, false]);
 });

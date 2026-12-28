@@ -3,20 +3,20 @@
   "id": "pull-requests",
   "name": {"en": "Pull requests", "tr": "Pull request'ler"},
   "about": {
-    "en": "Your open pull requests on GitHub with their checks, by repository. Merge from the panel, run failed checks again, and hear when one is merged, reviewed or commented on.",
-    "tr": "GitHub'daki açık pull request'lerin, kontrolleriyle ve depolara göre. Panelden birleştir, kalan kontrolleri yeniden çalıştır; biri birleşince, incelenince ya da yorum gelince haberin olsun."
+    "en": "Your open pull requests on GitHub with their checks, by repository. Ask for reviews, hand one to an agent, merge, run failed checks again, and hear when one is merged, reviewed or commented on.",
+    "tr": "GitHub'daki açık pull request'lerin, kontrolleriyle ve depolara göre. İnceleme iste, bir ajana incelet, birleştir, kalan kontrolleri yeniden çalıştır; biri birleşince, incelenince ya da yorum gelince haberin olsun."
   },
-  "version": "2.0.1",
-  "needs": "1.0.14",
+  "version": "2.1.0",
+  "needs": "1.0.40",
   "author": "weavr-dev",
   "home": "https://github.com/weavr-dev/mod-pull-requests",
   "panel": {"side": "right", "size": 340},
   "commands": [{"id": "look", "title": {"en": "Look now", "tr": "Şimdi bak"}}],
-  "permissions": {"terminals": true, "notify": true, "send": true, "run": ["gh"]},
+  "permissions": {"terminals": true, "notify": true, "send": true, "act": true, "run": ["gh"], "logins": true},
   "settings": [
     {"id": "tell", "title": {"en": "Tell me", "tr": "Bana haber ver"}, "kind": "switch", "default": true},
     {"id": "agent", "title": {"en": "Also tell the agent in the workspace named like your repository", "tr": "Deponla aynı adlı çalışma alanındaki ajana da söyle"}, "kind": "switch", "default": false},
     {"id": "also", "title": {"en": "Also every pull request of (owner or owner/repository)", "tr": "Şuradaki her pull request (hesap ya da hesap/depo)"}, "kind": "text", "default": ""},
-    {"id": "only", "title": {"en": "Only this GitHub account (empty: the one gh uses)", "tr": "Yalnızca bu GitHub hesabı (boşsa gh'nin kullandığı)"}, "kind": "text", "default": ""}
+    {"id": "only", "title": {"en": "Begin with this GitHub account (empty: the one Weavr uses)", "tr": "Bu GitHub hesabıyla başla (boşsa Weavr'ın kullandığı)"}, "kind": "text", "default": ""}
   ]
 }

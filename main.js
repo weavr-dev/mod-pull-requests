@@ -1,10 +1,13 @@
-// Asks GitHub through `gh`, which its owner has logged in: this mod never sees the key. What is
-// asked and how it is read is in `github.js`, what may be changed in `change.js`. Nothing at GitHub
-// is changed without a press, and right before it everything that was shown is looked at once more.
-import { againLine, moved, mergeLine, refusal, updateLine } from "./change.js";
+// Asks GitHub through `gh`, which its owner has logged in: this mod never sees the key. Every start
+// of `gh` is for the one login that is shown. What is asked and how it is read is in `github.js`,
+// what may be changed in `change.js`. Nothing at GitHub is changed without a press, and right before
+// it everything that was shown is looked at once more.
+import { named, whose } from "./account.js";
+import { againLine, canAsk, canMerge, canReady, draftLine, failedRuns, moved, mergeLine, peopleLine, refusal, updateLine } from "./change.js";
 import { ALL_NEW, isTicked, scope, setFresh, tick, tickAll } from "./choose.js";
-import { isOther, line, named, news, sentence } from "./events.js";
+import { line, news, sentence } from "./events.js";
 import { questionOften, questionOne, questionRare, readOften, readOne, readRare, typed } from "./github.js";
+import { NEW, options, task } from "./hand.js";
 import { draw } from "./panel.js";
 import { WORDS } from "./words.js";
 
@@ -20,8 +23,12 @@ const TOLD = 5;
 
 const words = () => WORDS[weavr.language] ?? WORDS.en;
 
-/** Whose all of this is; `null` until GitHub said so. */
+/** What `gh` has, and whether that has to be asked again. */
+let accounts = null;
+let isStale = true;
+/** Whose all of this is, and the login that would be here if `gh` had it. */
 let login = null;
+let missing = null;
 let kept = null;
 let found = null;
 let repositories = null;
@@ -41,6 +48,15 @@ let opened = null;
 let one = null;
 let isGone = false;
 let isAskedTwice = false;
+/** What was pressed on the card, until GitHub said how things are. */
+let wanted = null;
+let form = null;
+const picks = new Set();
+let personFind = "";
+/** To whom it goes, and what is said; and how that went. */
+let hand = null;
+let hands = 0;
+let handed = null;
 const unfolded = new Map();
 let way = null;
 let remove = false;
@@ -50,8 +66,7 @@ let busy = false;
 /** The words are looked up when it is drawn: the language can change. */
 let outcome = null;
 
-const only = () => named(weavr.settings().only);
-const isBlocked = () => login !== null && isOther(only(), login);
+const first = () => named(weavr.settings().only);
 const keep = (key, value) => weavr.store.set(key, value).catch(() => {});
 
 /** How somebody looks at the list, by login. */
@@ -70,18 +85,25 @@ function recall(name) {
 
 function close() {
   [page, opened, one, isGone, confirm, outcome, way, remove, isAskedTwice] = ["list", null, null, false, null, null, null, false, false];
+  [wanted, form, hand, handed, personFind] = [null, null, null, null, ""];
   unfolded.clear();
+  picks.clear();
 }
 
 /** Of the former login nothing stays, not even a question that waits for a yes. */
 function belongsTo(name) {
   if (name === login) return;
-  const last = outcome?.why?.[0] === "login" ? outcome : null;
-  [login, found, repositories, merged, rareAt, find] = [name, null, null, null, 0, ""];
+  [login, found, repositories, merged, rareAt, looked, find] = [name, null, null, null, 0, 0, ""];
   close();
-  outcome = last;
   kept = keptOf(name);
-  if (name) keep("login", name);
+}
+
+const wouldBe = (chosen) => whose({ accounts, weavr: weavr.login(), first: first(), chosen });
+function decide() {
+  if (!accounts) return;
+  const is = wouldBe(weavr.store.get("account"));
+  missing = is.missing;
+  belongsTo(is.login);
 }
 
 function known() {
@@ -98,17 +120,20 @@ const open = () => new Map((repositories ?? []).map((place) => [place.name, plac
 /** What went wrong, by the name of its words, and what `gh` said if there are none for it. */
 function wrong(said) {
   if (/program .* was not found/i.test(said)) return ["noGh"];
-  if (/auth login|not logged|HTTP 401/i.test(said)) return ["noLogin"];
+  if (/auth login|not logged|no such login|HTTP 401/i.test(said)) return ["noLogin"];
   if (/rate limit/i.test(said)) return ["limit"];
   if (/error connecting|no such host|dial tcp|timeout|network/i.test(said)) return ["noNet"];
   return ["noAnswer", said.split("\n").find(Boolean) ?? ""];
 }
 
-async function ask(query) {
-  const { out, err, code } = await weavr.exec("gh", ["api", "graphql", "-f", `query=${query}`]);
+/** `as`: for which login. The answer says whose it is, and only that is believed. */
+async function ask(query, as) {
+  const { out, err, code } = await weavr.exec("gh", ["api", "graphql", "-f", `query=${query}`], { as });
   // With a part of the answer missing `gh` fails as well, and still says the rest.
   const answer = out.trim().startsWith("{") ? JSON.parse(out) : {};
-  if (!answer.data?.viewer?.login) throw new Error(err);
+  const by = answer.data?.viewer?.login;
+  if (!by) throw new Error(err);
+  if (by.toLowerCase() !== as.toLowerCase()) throw new Error("not logged in as the one that is shown");
   return { ...answer, isWhole: code === 0 };
 }
 
@@ -117,13 +142,51 @@ function take(answer) {
   if (!opened) return;
   one = answer.one;
   isGone = !one;
-  if (confirm && moved(confirm.shown, login, answer)) {
-    outcome = { why: [moved(confirm.shown, login, answer)] };
-    confirm = null;
-  }
-  if (one?.unknown && !isAskedTwice) {
+  const why = confirm && moved(confirm.shown, login, answer, confirm.kind);
+  if (why) [outcome, confirm] = [{ why: [why] }, null];
+  const isSoon = one?.unknown && !isAskedTwice;
+  if (isSoon) {
     isAskedTwice = true;
     setTimeout(lookAtOne, SOON);
+  }
+  if (!one || !wanted || (wanted === "merge" && isSoon)) return;
+  const what = wanted;
+  wanted = null;
+  begin(what);
+}
+
+/** Leads to a question or a form; where it cannot be done, it is said why. */
+function begin(what) {
+  [confirm, form, outcome] = [null, null, null];
+  if (what === "agent") return beginHand();
+  if (!one) return void (wanted = what);
+  const cannot = (why) => { outcome = { why: [why] }; };
+  if (what === "people") return canAsk(one) ? void (form = "people") : cannot("noPeople");
+  if (what === "ready") return canReady(one) ? question({ kind: "ready" }) : cannot("noReady");
+  if (what === "again") return failedRuns(one).length ? question({ kind: "again", runs: failedRuns(one) }) : cannot("noAgain");
+  // Why it cannot be merged stands there without this.
+  if (canMerge(one)) question({ kind: "merge", way: one.ways[0], remove: false });
+}
+function question(about) { confirm = { shown: one, ...about, at: Date.now() }; }
+
+const nowFor = (chosen) => ({ ...chosen, ...options(chosen, { terminals: weavr.terminals(), agents: weavr.agents(), open: weavr.workspace(), repository: opened.repository }) });
+function beginHand() {
+  const text = task(opened, words());
+  hand = { id: ++hands, to: NEW, agent: kept.agent, place: null, text, first: text };
+  form = "agent";
+}
+/** Weavr shows the line and where it goes before anything happens, unless its owner chose otherwise. */
+async function handOver() {
+  const { to, agent, place, text } = nowFor(hand);
+  if (to === null) return;
+  const is = { state: "asked" };
+  [handed, form] = [is, null];
+  if (to === NEW) change({ agent });
+  try {
+    await (to === NEW ? weavr.start({ agent, workspace: place, name: words().taskName(opened.number), task: text }) : weavr.send(to, text));
+    is.state = "done";
+  } catch (error) {
+    [is.state, is.said] = ["not", error.message];
   }
 }
 
@@ -133,29 +196,28 @@ async function look() {
   if (soon !== null) clearTimeout(soon);
   let again = false;
   try {
-    // Only the answer says whose it is. Until then it is asked for whoever it was the last time.
-    const guess = login ?? weavr.store.get("login");
-    const before = recall(guess);
-    const list = kept ?? keptOf(guess);
+    if (isStale) {
+      accounts = await weavr.logins();
+      isStale = false;
+      decide();
+    }
+    if (!login) return void (trouble = ["noLogin"]);
+    const [as, before, list] = [login, recall(login), kept];
     const from = before.since ?? new Date(Date.now() - 3600000).toISOString();
     const asked = new Date(Date.now()).toISOString();
     const [scoped, looksAt] = [chosen(list), opened];
-    const answer = await ask(questionOften({ since: from, also: weavr.settings().also, scope: scoped, wantsAll: list.view === "everything", open: looksAt }));
+    const answer = await ask(questionOften({ since: from, also: weavr.settings().also, scope: scoped, wantsAll: list.view === "everything", open: looksAt }), as);
+    if (login !== as) return void (isWanted = true);
     const got = readOften(answer);
-    belongsTo(got.me);
     [trouble, looked, isPart] = [null, Date.now(), !answer.isWhole];
-    if (isBlocked()) return void (found = null);
-    // For the news of this login it is asked with its own memory.
-    again = recall(login).since !== before.since;
-    if (again) return;
     found = { ...got, everything: chosen(kept) === scoped ? got.everything : null };
     if (looksAt && looksAt === opened) take(readOne(answer, opened.repository));
     tellNews(got, before, from, asked);
-    if (Date.now() - rareAt > RARE) await lookRarely();
+    if (Date.now() - rareAt > RARE) await lookRarely(as);
     again = kept.view === "everything" && chosen(kept) !== scoped;
   } catch (error) {
     trouble = wrong(error.message);
-    if (trouble[0] === "noLogin") belongsTo(null);
+    if (trouble[0] === "noLogin") [found, isStale] = [null, true];
   } finally {
     looking = false;
     const isUp = found && (found.mine.all > 0 || found.asked.all > 0 || found.everything?.all > 0 || opened);
@@ -164,9 +226,9 @@ async function look() {
 }
 
 /** The repositories and the last days change seldom. */
-async function lookRarely() {
-  const got = readRare(await ask(questionRare(Date.now())));
-  if (got.me === login) [repositories, merged, rareAt] = [got.repositories, got.merged, Date.now()];
+async function lookRarely(as) {
+  const got = readRare(await ask(questionRare(Date.now()), as));
+  if (login === as) [repositories, merged, rareAt] = [got.repositories, got.merged, Date.now()];
   else isWanted = true;
 }
 
@@ -174,9 +236,8 @@ async function lookAtOne() {
   const asked = opened;
   if (!asked) return;
   try {
-    const answer = readOne(await ask(questionOne(asked.repository, asked.number)), asked.repository);
+    const answer = readOne(await ask(questionOne(asked.repository, asked.number), login), asked.repository);
     if (opened !== asked) return;
-    if (answer.me !== login) return void look();
     trouble = null;
     take(answer);
   } catch (error) {
@@ -214,44 +275,44 @@ function tellAgent(event) {
 }
 
 let heard = null;
-/** Any program can change the login. This asks the settings of `gh` on this computer, not GitHub,
- * and only starts a look: whose work it is, the answer of GitHub says. */
+/** Any program can log in or out, or change the active one. This asks the settings of `gh` on this
+ * computer, not GitHub, and only starts a look, which then asks for the logins. */
 async function follow() {
   if (looking || trouble?.[0] === "limit") return;
   const said = await weavr.exec("gh", ["config", "get", "user", "-h", "github.com"]).catch(() => null);
   const name = said?.code === 0 ? said.out.trim() : "";
   if (looking || !name || name === heard) return;
   heard = name;
-  if (name !== login) look();
+  if (name === accounts?.active) return;
+  isStale = true;
+  look();
 }
 
 /** The one way in which something at GitHub is changed, always from a press. `shown`: what the
- * person saw when they decided. */
-async function act(what, shown, args) {
-  if (busy || isBlocked()) return;
-  [busy, confirm, outcome] = [true, null, null];
-  const [from, of] = [login, opened];
+ * person saw when they decided. `lines`: for `gh`, one after the other. */
+async function act(what, shown, lines) {
+  if (busy) return;
+  [busy, confirm, form, outcome] = [true, null, null, null];
+  const [as, of] = [login, opened];
   let result = { why: ["unasked"] };
   try {
-    const answer = readOne(await ask(questionOne(shown.repository, shown.number)), shown.repository);
-    const why = refusal(what, shown, from, answer);
+    const answer = readOne(await ask(questionOne(shown.repository, shown.number), as), shown.repository);
+    const why = login === as ? refusal(what, shown, as, answer) : ["login"];
     result = why ? { why } : { why: ["unsure"] };
-    if (!why) {
-      const { code, err } = await weavr.exec("gh", args);
-      result = code === 0 ? { did: what.kind } : { why: ["refused"], said: err.split("\n").find(Boolean) ?? "" };
+    for (let at = 0; !why && at < lines.length; at += 1) {
+      result = { why: ["unsure"] };
+      const { code, err } = await weavr.exec("gh", lines[at], { as });
+      result = code === 0 ? { did: what.kind } : { why: [at ? "part" : "refused"], said: err.split("\n").find(Boolean) ?? "" };
+      if (code !== 0) break;
     }
   } catch (error) {
-    if (result.why[0] === "unsure") result.said = error.message;
+    if (result.why?.[0] === "unsure") result.said = error.message;
   } finally {
     busy = false;
   }
-  if (opened !== of) return;
-  outcome = result;
-  if (result.why?.[0] !== "login") return lookAtOne();
-  // What was open belongs to the former login. Why nothing happened is said all the same.
-  close();
-  outcome = result;
-  look();
+  // What was open belonged to the former login. Why nothing happened is said all the same.
+  if (opened === of || result.why?.[0] === "login") outcome = result;
+  if (opened === of) lookAtOne();
 }
 
 const said = () => {
@@ -262,7 +323,14 @@ const said = () => {
 };
 
 const does = {
-  look: () => { rareAt = 0; look(); },
+  look: () => { [rareAt, isStale] = [0, true]; look(); },
+  /** It counts until Weavr uses another account. What is so without a choice needs none. */
+  account(name) {
+    const isUsual = wouldBe(null).login === name;
+    (isUsual ? weavr.store.remove("account") : weavr.store.set("account", { login: name, by: weavr.login() })).catch(() => {});
+    decide();
+    look();
+  },
   back() {
     const isStale = page === "places" && kept.view === "everything";
     close();
@@ -274,6 +342,24 @@ const does = {
     [page, opened] = ["one", pr];
     lookAtOne();
   },
+  /** From the menu of a card: inside, with the question already asked. */
+  start(pr, what) {
+    does.open(pr);
+    begin(what);
+  },
+  begin,
+  copy: (address) => weavr.copy(address).then(() => { outcome = { did: "copied" }; }, () => {}),
+  pick: (name, isOn) => { if (isOn) picks.add(name); else picks.delete(name); },
+  findPerson: (text) => { personFind = text; },
+  askPeople(shown) {
+    const people = shown.people.map((person) => person.login).filter((name) => picks.has(name));
+    if (!people.length) return;
+    picks.clear();
+    act({ kind: "people", people }, shown, [peopleLine(shown, people)]);
+  },
+  hand: (more) => { hand = { ...hand, ...more }; },
+  handOver,
+  toDraft: (shown) => act({ kind: "draft" }, shown, [draftLine(shown, true)]),
   view(view) {
     change({ view });
     if (view === "everything" && !found?.everything?.list) look();
@@ -298,24 +384,40 @@ const does = {
   unfold: (key, isOn) => unfolded.set(key, isOn),
   way: (id) => { way = id; },
   remove: (isOn) => { remove = isOn; },
-  ask(question) { [confirm, outcome] = [{ ...question, at: Date.now() }, null]; },
-  no: () => { confirm = null; },
+  ask(about) { [outcome, form] = [null, null]; question(about); },
+  no: () => { [confirm, form] = [null, null]; },
   yes() {
     if (!confirm || Date.now() - confirm.at < STEADY) return;
-    const { shown, way: how, later, remove: goes } = confirm;
-    act({ kind: later ? "later" : "merge" }, shown, mergeLine(shown, how, { later, remove: goes }));
+    const { kind, shown, runs, way: how, remove: goes } = confirm;
+    if (kind === "ready") return act({ kind }, shown, [draftLine(shown, false)]);
+    if (kind === "again") return act({ kind, runs }, shown, runs.map((run) => againLine(shown, run)));
+    return act({ kind }, shown, [mergeLine(shown, how, { later: kind === "later", remove: goes })]);
   },
-  update: (shown) => act({ kind: "update" }, shown, updateLine(shown)),
-  again: (shown, run) => act({ kind: "again", run }, shown, againLine(shown, run)),
+  update: (shown) => act({ kind: "update" }, shown, [updateLine(shown)]),
+  again: (shown, run) => act({ kind: "again", runs: [run] }, shown, [againLine(shown, run)]),
 };
 
 weavr.view(() =>
   draw({
-    login, found, kept, known: known(), open: open(), repositories, merged, trouble, isPart, looked, looking, page, find, opened, one, isGone, unfolded, way, remove, confirm, busy,
-    outcome: said(), only: only(), isBlocked: isBlocked(), words: words(), now: Date.now(),
+    login, logins: accounts?.logins ?? [], missing, found, kept, known: known(), open: open(), repositories, merged, trouble, isPart, looked, looking, page, find,
+    opened, one, isGone, unfolded, way, remove, confirm, busy, form, picks, personFind, handed, hand: form === "agent" ? nowFor(hand) : null,
+    outcome: said(), words: words(), now: Date.now(),
   }, does));
 
 weavr.on("command", (command) => command === "look" && does.look());
-weavr.on("settings", look);
+let was = first();
+weavr.on("settings", () => {
+  // Who names one there means that one, whatever was chosen in the panel.
+  if (first() !== was) weavr.store.remove("account").catch(() => {});
+  was = first();
+  decide();
+  look();
+});
+weavr.on("login", () => {
+  decide();
+  // It may have been added to `gh` just now.
+  if (missing) isStale = true;
+  look();
+});
 look();
 setInterval(follow, ASIDE);

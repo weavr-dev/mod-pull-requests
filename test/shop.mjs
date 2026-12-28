@@ -65,16 +65,22 @@ export const job = (name, conclusion = "SUCCESS", more = {}) => {
   };
 };
 
+/** Something in the history of one, so many minutes ago. */
+export const event = (kind, login, minutes, more = {}) => ({ __typename: kind, createdAt: ago(minutes), actor: login && { login }, ...more });
+export const commit = (login, minutes) => ({ __typename: "PullRequestCommit", commit: { committedDate: ago(minutes), author: { user: login && { login } } } });
+
 /** One pull request with everything, as it is asked when somebody opens it. */
 export function whole(number, more = {}) {
-  const { jobs = [job("build"), job("test")], requests = [], labels = [], repo = {}, ...rest } = more;
+  const { jobs = [job("build"), job("test")], requests = [], labels = [], repo = {}, people = [], events = [], ...rest } = more;
   const list = pull(number, rest);
   const failed = jobs.some((one) => one.conclusion === "FAILURE");
   const runs = jobs.some((one) => one.status !== "COMPLETED" && one.__typename === "CheckRun");
   return {
-    viewerPermission: "ADMIN", mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: false, deleteBranchOnMerge: false, viewerDefaultMergeMethod: "SQUASH", ...repo,
+    viewerPermission: "ADMIN", mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: false, deleteBranchOnMerge: false, viewerDefaultMergeMethod: "SQUASH",
+    assignableUsers: { totalCount: people.length, nodes: people.map((login) => ({ login })) }, ...repo,
     pullRequest: {
       mergeStateStatus: "CLEAN", isMergeQueueEnabled: false, isInMergeQueue: false, isCrossRepository: false, viewerCanUpdateBranch: false, viewerCanEnableAutoMerge: false, viewerCanDeleteHeadRef: true,
+      viewerCanUpdate: true, authorAssociation: "MEMBER", additions: 120, deletions: 8, changedFiles: 4, commits: { totalCount: 3 }, timelineItems: { filteredCount: events.length, nodes: events },
       ...list,
       labels: { nodes: labels.map((name) => ({ name })) },
       reviewRequests: { nodes: requests.map((login) => ({ requestedReviewer: login && { __typename: "User", login } })) },
