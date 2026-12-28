@@ -1,5 +1,5 @@
 // What may be changed at GitHub, and the line for `gh` that does it. No calls to Weavr here.
-import { digits, place, stages } from "./github.js";
+import { digits, login as plainLogin, place, stages } from "./github.js";
 import { checksOf } from "./choose.js";
 
 /** With one of these GitHub merges at once. */
@@ -30,10 +30,27 @@ export const canWait = (one) => one.canWait && !one.later && one.state === "open
 /** It can be merged, but a check that is not needed for it failed or still runs. */
 export const isEarly = (one) => ["failed", "running"].includes(checksOf(one));
 
+/** What is offered for a card, before GitHub was asked about this one alone: whether the rules of its
+ * branch allow a merge is only known inside, and said there. */
+export function offered(pr) {
+  const isHeld = pr.draft || pr.conflicts || pr.later || ["REVIEW_REQUIRED", "CHANGES_REQUESTED"].includes(pr.review);
+  return [pr.write && "people", "agent", pr.draft && (pr.write || pr.own) && "ready", pr.write && pr.marks.failed > 0 && "again", pr.write && !isHeld && "merge"].filter(Boolean);
+}
+
+const isOpen = (one) => one.state === "open";
+export const canAsk = (one) => isOpen(one) && one.write;
+export const canReady = (one) => isOpen(one) && one.canEdit && one.draft;
+export const canDraft = (one) => isOpen(one) && one.canEdit && !one.draft;
+/** The runs whose failed checks can run again. */
+export const failedRuns = (one) => (isOpen(one) && one.write ? stages(one.jobs).map((stage) => stage.again).filter(Boolean) : []);
+
+/** What does not depend on the commits that were shown. */
+const LOOSE = ["people", "ready", "draft"];
 /** What is different now from what the person saw, right before something is changed. */
-export function moved(shown, login, { me, one }) {
+export function moved(shown, login, { me, one }, kind = "merge") {
   if (!login || me !== login) return "login";
   if (!one || one.state !== "open") return "ended";
+  if (LOOSE.includes(kind)) return null;
   if (one.oid !== shown.oid) return "commit";
   return one.base === shown.base ? null : "target";
 }
@@ -55,13 +72,22 @@ export function mergeLine(one, way, { later = false, remove = false }) {
 export const updateLine = (one) => ["api", "--method", "PUT", `repos/${place(one.repository)}/pulls/${digits(one.number)}/update-branch`, "-f", `expected_head_sha=${commit(one.oid)}`];
 export const againLine = (one, run) => ["run", "rerun", digits(run), "-R", place(one.repository), "--failed"];
 
+export const peopleLine = (one, people) => {
+  if (!people.length) throw new Error("nobody is asked");
+  return ["api", "--method", "POST", `repos/${place(one.repository)}/pulls/${digits(one.number)}/requested_reviewers`, ...people.flatMap((name) => ["-f", `reviewers[]=${plainLogin(name)}`])];
+};
+export const draftLine = (one, isDraft) => ["pr", "ready", digits(one.number), "-R", place(one.repository), ...(isDraft ? ["--undo"] : [])];
+
 /** What stands against a change, asked right before it: the words for it, or nothing. */
-export function refusal({ kind, run }, shown, login, answer) {
-  const why = moved(shown, login, answer);
+export function refusal({ kind, runs, people }, shown, login, answer) {
+  const why = moved(shown, login, answer, kind);
   if (why) return [why];
   const { one } = answer;
   if (kind === "update") return one.canUpdate ? null : ["noUpdate"];
-  if (kind === "again") return one.write && stages(one.jobs).some((stage) => stage.again === run) ? null : ["noAgain"];
+  if (kind === "again") return runs.length && runs.every((run) => failedRuns(one).includes(run)) ? null : ["noAgain"];
+  if (kind === "people") return canAsk(one) && people.length && people.every((name) => one.people.some((person) => person.login === name)) ? null : ["noPeople"];
+  if (kind === "ready") return canReady(one) ? null : ["noReady"];
+  if (kind === "draft") return canDraft(one) ? null : ["noDraft"];
   if (kind === "later" && canWait(one)) return null;
   const all = reasons(one);
   if (all.length) return ["cannot", ...all];

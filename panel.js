@@ -1,8 +1,10 @@
 // What the panel shows. It is given what is known and what a press does, and keeps nothing itself.
 import { bars, checksOf, groups, isTicked, need, ring } from "./choose.js";
-import { canMerge, canWait, isEarly, reasons } from "./change.js";
-import { isLogin } from "./events.js";
-import { days, lasted, stages } from "./github.js";
+import { LOOKS, note, sign, small, where } from "./bits.js";
+import { onePage } from "./card.js";
+import { offered } from "./change.js";
+import { days } from "./github.js";
+import { long } from "./story.js";
 
 const CARDS = 60;
 const MARKS = 20;
@@ -13,23 +15,6 @@ const CHOICES = 200;
 /** No repository is called so. */
 const ALL = "*";
 
-// Each with a sign beside its colour.
-const LOOKS = {
-  failed: ["cross", "danger"], running: ["clock", "warning"], passed: ["check", "working"], none: ["pull-request", "muted"], skipped: ["right", "muted"],
-  conflicts: ["cross", "danger"], changes: ["comment", "warning"], waits: ["people", "muted"], draft: ["draft", "muted"], ready: ["pull-request", "accent"],
-};
-const sign = (what, size = 13) => ui.icon(LOOKS[what][0], { size, colour: LOOKS[what][1] });
-const small = (text, how = {}) => ui.text(text, { size: 11, colour: "muted", ...how });
-const note = (icon, colour, text) => ui.row({ gap: 7, align: "start" }, ui.icon(icon, { size: 14, colour }), ui.text(text, { colour, grow: true }));
-
-function long(ms, words) {
-  const [minutes, hours] = [Math.floor(ms / 60000), Math.floor(ms / 3600000)];
-  if (minutes < 1) return `${Math.floor(ms / 1000)} ${words.s}`;
-  if (hours < 1) return `${minutes} ${words.min}`;
-  return hours < 48 ? `${hours} ${words.h}` : `${Math.floor(hours / 24)} ${words.d}`;
-}
-
-const where = (pr) => `${pr.repository} #${pr.number}`;
 const who = (pr, words) => (pr.own ? null : (pr.by ?? words.gone));
 
 // ---- the list ----
@@ -51,12 +36,19 @@ function badges(pr, words) {
   return all.length > 0 && ui.row({ gap: 5, wrap: true }, all);
 }
 
+/** What the other mouse button offers: only what can be done now. Whatever changes something at
+ * GitHub leads into the card, where it is asked about first. */
+function menu(pr, words, does) {
+  const start = (what) => ({ title: words[what === "again" ? "againAll" : what], press: () => does.start(pr, what) });
+  return [{ title: words.github, press: () => does.page(pr.address) }, { title: words.copy, press: () => does.copy(pr.address) }, ...offered(pr).map(start)];
+}
+
 function card(pr, state, does) {
   const { words, now } = state;
   const [lead, level] = need(pr);
   const checks = checksOf(pr);
   return ui.column(
-    { gap: 5, pad: 9, back: "raised", border: level === 0 ? LOOKS[lead][1] : "line", radius: 6, tip: pr.title, press: () => does.open(pr) },
+    { gap: 5, pad: 9, back: "raised", border: level === 0 ? LOOKS[lead][1] : "line", radius: 6, tip: pr.title, press: () => does.open(pr), menu: menu(pr, words, does) },
     ui.row({ gap: 7 }, sign(lead), ui.text(pr.title, { weight: "bold", cut: true, grow: true })),
     small([where(pr), who(pr, words), long(Math.max(0, now - pr.created), words)].filter(Boolean).join(" · "), { cut: true }),
     badges(pr, words),
@@ -162,127 +154,37 @@ function placesPage({ kept, known, open, find, repositories, words }, does) {
   ];
 }
 
-// ---- one of them ----
+// ---- all of it ----
 
-function job(one, { words, now }, does) {
-  const time = lasted(one, now);
-  return ui.row(
-    { gap: 6, pad: 3, radius: 4, ...(one.address && { tip: words.log, press: () => does.log(one.address) }) },
-    sign(one.state, 11),
-    ui.text(one.name, { size: 12, cut: true, grow: true }),
-    one.required && one.state !== "passed" && small(words.needed),
-    time !== null && one.state !== "skipped" && small(long(time, words)),
-  );
-}
-
-function stage(one, at, state, does) {
-  const { words, busy } = state;
-  const key = one.jobs[0].run ?? `- ${one.workflow}`;
-  const isOpen = state.unfolded.get(key) ?? (one.state === "failed" || one.state === "running");
-  return ui.column(
-    { gap: 2 },
-    ui.row(
-      { gap: 6, pad: 3, radius: 4, press: () => does.unfold(key, !isOpen) },
-      sign(one.state, 13),
-      ui.text(one.workflow ?? words.others, { size: 12, weight: "bold", cut: true, grow: true }),
-      small(one.jobs.length),
-      ui.icon(isOpen ? "down" : "right", { size: 12 }),
-    ),
-    isOpen && one.jobs.map((inner) => job(inner, state, does)),
-    one.again && at.write && ui.row({ pad: 3 }, ui.button(words.again, () => does.again(at, one.again), { off: Boolean(busy) })),
-  );
-}
-
-function reviews({ reviews: all, waits }, words) {
-  const row = (icon, colour, login, text) => ui.row({ gap: 6 }, ui.icon(icon, { size: 13, colour }), ui.text(login, { size: 12, cut: true }), small(text, { grow: true }));
-  return (all.length > 0 || waits.length > 0) && ui.column(
-    { gap: 4 },
-    ui.text(words.reviews, { size: 12, weight: "bold" }),
-    all.map(({ by, state, old }) => {
-      const isYes = state === "APPROVED";
-      return row(isYes ? "check" : "cross", isYes ? "working" : "warning", by ? `@${by}` : words.gone, [isYes ? words.saidYes : words.saidNo, old && words.old].filter(Boolean).join(" · "));
-    }),
-    waits.map((name) => row("clock", "muted", `@${name}`, words.wasAsked)),
-  );
-}
-
-function question({ shown, way, later, remove }, { words }, does) {
-  return ui.column(
-    { gap: 7, pad: 10, back: "select", border: "accent", radius: 6 },
-    ui.text((later ? words.questionLater : words.question)(shown), { weight: "bold" }),
-    small([words.into(shown.base), words.ways[way], words.commit(shown.oid)].join(" · "), { colour: "text" }),
-    later ? small(words.waiting) : isEarly(shown) && note("clock", "warning", words.early),
-    remove && small(words.isRemoved),
-    ui.row({ gap: 6, wrap: true }, ui.button(later ? words.yesLater : words.yes, does.yes, { main: true }), ui.button(words.no, does.no)),
-  );
-}
-
-function merging(one, state, does) {
-  const { words, busy, way, remove } = state;
-  const [can, waits] = [canMerge(one), canWait(one)];
-  const why = reasons(one);
-  const isOver = one.state !== "open";
-  const chosen = one.ways.includes(way) ? way : one.ways[0];
-  const ask = (later) => does.ask({ shown: one, way: chosen, later, remove: !later && one.canRemove && remove });
-  const off = { off: Boolean(busy) };
-  return ui.column(
-    { gap: 7 },
-    can && note("check", "working", words.can),
-    can && isEarly(one) && small(words.early, { colour: "warning" }),
-    isOver && note(one.state === "merged" ? "merged" : "cross", "accent", words.why[one.state]),
-    !can && !isOver && ui.column({ gap: 3 }, note("pause", "warning", words.cannot), why.map((name) => small(words.why[name], { colour: "text" }))),
-    one.later && !isOver && note("clock", "accent", words.did.later),
-    (can || waits) && one.ways.length > 1 && ui.choice("way", { label: words.way, value: chosen, choices: one.ways.map((id) => ({ id, title: words.ways[id] })), change: does.way }),
-    can && one.canRemove && ui.switch(words.remove, remove, does.remove),
-    can && one.removes && small(words.removes),
-    (can || waits || (one.canUpdate && !isOver)) && ui.row(
-      { gap: 6, wrap: true },
-      can && ui.button(words.merge, () => ask(false), { main: true, ...off }),
-      waits && ui.button(words.mergeLater, () => ask(true), { main: true, ...off }),
-      one.canUpdate && !isOver && ui.button(words.update, () => does.update(one), off),
-    ),
-  );
-}
-
-function onePage(state, does) {
-  const { opened, one, words, confirm, busy, now, isGone } = state;
-  const pr = one ?? opened;
-  const all = one ? stages(one.jobs) : [];
+/** Whose work this is. With several logins one can be chosen; what is remembered is of each. */
+function account({ login, logins, missing, words }, does) {
   return [
-    ui.row({ gap: 6 }, ui.icon("back", { label: words.back, press: does.back }), small(where(pr), { cut: true, grow: true })),
-    ui.text(pr.title, { size: 14, weight: "bold" }),
-    small([!pr.own && words.by(who(pr, words)), words.into(pr.base), long(Math.max(0, now - pr.created), words)].filter(Boolean).join(" · ")),
-    one?.labels.length > 0 && ui.row({ gap: 5, wrap: true }, ui.icon("tag", { size: 12 }), one.labels.map((name) => ui.badge(name))),
-    ui.row(ui.button(words.github, () => does.page(pr.address))),
-    busy && note("clock", "muted", words.working),
-    isGone && note("cross", "warning", words.notThere),
-    !one && !isGone && !busy && note("clock", "muted", words.first),
-    one && (confirm ? question(confirm, state, does) : merging(one, state, does)),
-    all.length > 0 && ui.column({ gap: 5 }, ui.line(), ui.text(words.checks, { size: 12, weight: "bold" }), all.map((inner) => stage(inner, one, state, does)), one.more > 0 && small(words.moreChecks(one.more))),
-    one && reviews(one, words),
+    login && ui.row(
+      { gap: 6 },
+      ui.icon("people", { size: 13 }),
+      logins.length > 1
+        ? ui.column({ grow: true }, ui.choice("account", { label: words.account, value: login, choices: logins.map((name) => ({ id: name, title: `@${name}` })), change: does.account }))
+        : ui.text(`@${login}`, { size: 12, cut: true }),
+    ),
+    missing && small(words.missing(missing), { colour: "warning" }),
   ];
 }
 
-// ---- all of it ----
-
 export function draw(state, does) {
-  const { login, found, trouble, only, isBlocked, isPart, outcome, page, words } = state;
+  const { found, trouble, isPart, outcome, page, words } = state;
   const pages = { list: listPage, places: placesPage, one: onePage };
-  const isShown = !isBlocked && found;
   const minutes = Math.floor((state.now - state.looked) / 60000);
   const when = state.looked ? `${words.looked} ${minutes < 1 ? words.now : `${minutes} ${words.min} ${words.ago}`}` : "";
   return ui.column(
     { grow: true },
     ui.scroll(
       { gap: 11, pad: 12 },
-      isShown && page === "list" && ui.row({ gap: 6 }, ui.icon("people", { size: 13 }), ui.text(`@${login}`, { size: 12, cut: true })),
+      page === "list" && account(state, does),
       trouble && note("cross", "warning", [words[trouble[0]], trouble[1]].filter(Boolean).join(" ")),
-      isBlocked && ui.text(words.other(login, only), { colour: "warning" }),
-      isBlocked && isLogin(only) && ui.text(words.change(only), { colour: "muted" }),
       outcome && note(outcome.isGood ? "check" : "cross", outcome.isGood ? "working" : "warning", outcome.words),
-      isShown && isPart && small(words.part, { colour: "warning" }),
-      !found && !isBlocked && !trouble && ui.text(words.first, { colour: "muted" }),
-      isShown && pages[page](state, does),
+      found && isPart && small(words.part, { colour: "warning" }),
+      !found && !trouble && ui.text(words.first, { colour: "muted" }),
+      found && pages[page](state, does),
     ),
     ui.line(),
     ui.row({ pad: 8, gap: 8 }, small(when, { cut: true, grow: true }), ui.button(words.look, does.look, { off: state.looking })),

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { questionOften, questionOne, questionRare, days, readOften, readOne, readRare, isPlace, stages, lasted } from "../github.js";
-import { NOW, ago, changed, job, oid, often, one, pull, rare, review, whole } from "./shop.mjs";
+import { NOW, ago, changed, commit, event, job, oid, often, one, pull, rare, review, whole } from "./shop.mjs";
 
 const count = (text, what) => text.split(what).length - 1;
 
@@ -140,4 +140,43 @@ test("the made-up answers have what the questions ask for", () => {
   const node = whole(1).pullRequest;
   const text = questionOne("deniz/shop", 1);
   for (const name of Object.keys(node)) assert.ok(text.includes(name), name);
+});
+
+test("who may be asked for a review: not the author, not oneself, nobody who approved or is asked already", () => {
+  const read = (more) => readOne(one(12, { by: "elif", ...more }), "deniz/shop").one;
+  const all = ["deniz", "elif", "can", "ada", "mira", "not plain"];
+  const got = read({ people: all, reviews: [review("can"), review("ada", "CHANGES_REQUESTED")], requests: ["mira"] });
+  assert.deepEqual(got.people, [{ login: "ada", again: true }]);
+  assert.deepEqual(read({ people: all }).people.map((person) => person.login), ["can", "ada", "mira"]);
+  // Who asked for changes and is asked already again is waited for.
+  assert.deepEqual(read({ reviews: [review("ada", "CHANGES_REQUESTED")], requests: ["ada"] }).people, []);
+  assert.equal(read({ repo: { assignableUsers: { totalCount: 101, nodes: [{ login: "can" }] } } }).isCut, true);
+});
+
+test("an author from outside is known as one", () => {
+  const read = (more) => readOne(one(12, { by: "elif", ...more }), "deniz/shop").one.isStranger;
+  assert.deepEqual(["OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "NONE"].map((authorAssociation) => read({ authorAssociation })), [false, false, false, true, true]);
+  assert.equal(read({ by: "deniz", authorAssociation: "NONE" }), false);
+});
+
+test("its history, the newest first: commits and requests of one person are one line", () => {
+  const ask = (login, who, minutes) => event("ReviewRequestedEvent", login, minutes, { requestedReviewer: { __typename: "User", login: who } });
+  const events = [
+    commit("deniz", 100), commit("deniz", 99), commit("elif", 98), ask("deniz", "elif", 90), ask("deniz", "can", 90), event("LabeledEvent", "deniz", 80, { label: { name: "ready" } }),
+    { __typename: "PullRequestReview", state: "APPROVED", submittedAt: ago(20), author: { login: "elif" } }, { __typename: "PullRequestReview", state: "PENDING", submittedAt: null, author: { login: "deniz" } },
+    { __typename: "IssueComment", createdAt: ago(15), author: null }, event("MergedEvent", "deniz", 10), event("ClosedEvent", "deniz", 10), { __typename: "SomethingNew", createdAt: ago(1) }, null,
+  ];
+  const { history } = readOne(one(12, { events, createdAt: ago(95) }), "deniz/shop").one;
+  assert.deepEqual(history.lines.map(({ what, by, about }) => [what, by, about].filter((x) => x !== undefined)), [
+    ["merged", "deniz"], ["comment", null], ["approved", "elif"], ["labelled", "deniz", "ready"], ["asked", "deniz", ["elif", "can"]], ["commits", "elif", 1], ["commits", "deniz", 2], ["opened", "deniz"],
+  ]);
+  assert.equal(history.older, 0);
+  const closed = readOne(one(12, { events: [event("ClosedEvent", "deniz", 10)], timelineItems: { filteredCount: 70, nodes: [event("ClosedEvent", "deniz", 10)] } }), "deniz/shop").one.history;
+  assert.deepEqual([closed.lines[0].what, closed.older], ["closed", 69]);
+});
+
+test("of the words of others the question about one asks only for its title and its labels", () => {
+  const text = questionOne("deniz/shop", 12);
+  assert.ok(!/\b(body|bodyText|headline|message|headRefName)\b/.test(text), text);
+  assert.ok(text.includes("PULL_REQUEST_COMMIT, PULL_REQUEST_REVIEW, ISSUE_COMMENT, REVIEW_REQUESTED_EVENT"));
 });

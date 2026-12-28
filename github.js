@@ -7,6 +7,9 @@ export const MOST = 60;
 /** So many repositories fit into one question. */
 export const PLACES = 100;
 const DAYS = 14;
+/** So many people are offered for a review, and so much of what happened is asked for. */
+export const PEOPLE = 100;
+const HAPPENED = 60;
 
 // A name of an account or a repository, and nothing that could change a question or a command.
 const isName = (name) => /^[A-Za-z0-9_][A-Za-z0-9_-]*(\/(?!\.{1,2}$)[A-Za-z0-9_.-]+)?$/.test(name ?? "");
@@ -15,6 +18,9 @@ const plain = (isGood, what) => {
   if (!isGood) throw new Error(`${what} is not plain`);
   return what;
 };
+/** Whether it may stand in a line for `gh`, or in one that somebody copies. */
+export const isLogin = (name) => /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name ?? "");
+export const login = (name) => plain(isLogin(name), name);
 export const place = (name) => plain(isPlace(name), name);
 export const digits = (number) => plain(/^[1-9]\d{0,15}$/.test(String(number)), String(number));
 
@@ -26,6 +32,22 @@ const MARKS = "checkRunCountsByState { state count } statusContextCountsByState 
 const FACTS = `number title url state isDraft createdAt updatedAt headRefOid baseRefName mergeable reviewDecision author { login } repository { nameWithOwner viewerPermission } autoMergeRequest { mergeMethod } latestOpinionatedReviews(first: 20, writersOnly: true) { nodes { state author { login } commit { oid } } } statusCheckRollup { state contexts(first: 1) { ${MARKS} } }`;
 const CHANGED = `number title url state merged closedAt repository { nameWithOwner viewerPermission } author { login } comments(last: 5) { nodes { id createdAt author { login } } } reviews(last: 5) { nodes { id submittedAt state author { login } } }`;
 
+// What happened to one, and who did it. Of comments and reviews only that there was one.
+const REVIEWER = "requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { name } }";
+const EVENTS = {
+  PullRequestCommit: "commit { committedDate author { user { login } } }",
+  PullRequestReview: "state submittedAt author { login }",
+  IssueComment: "createdAt author { login }",
+  ReviewRequestedEvent: `createdAt actor { login } ${REVIEWER}`,
+  ReviewRequestRemovedEvent: `createdAt actor { login } ${REVIEWER}`,
+  LabeledEvent: "createdAt actor { login } label { name }",
+  UnlabeledEvent: "createdAt actor { login } label { name }",
+  ...Object.fromEntries(["ReadyForReviewEvent", "ConvertToDraftEvent", "HeadRefForcePushedEvent", "AutoMergeEnabledEvent", "MergedEvent", "ClosedEvent", "ReopenedEvent"].map((name) => [name, "createdAt actor { login }"])),
+};
+/** `PullRequestCommit` is asked for as `PULL_REQUEST_COMMIT`. */
+const asKind = (name) => name.replace(/(?<=[a-z])(?=[A-Z])/g, "_").toUpperCase();
+const HISTORY = `timelineItems(last: ${HAPPENED}, itemTypes: [${Object.keys(EVENTS).map(asKind).join(", ")}]) { filteredCount nodes { __typename ${Object.entries(EVENTS).map(([name, facts]) => `... on ${name} { ${facts} }`).join(" ")} } }`;
+
 const search = (name, words, facts, first = MOST) =>
   `${name}: search(type: ISSUE, first: ${first}, query: ${JSON.stringify(words)}) { issueCount${facts ? ` nodes { ... on PullRequest { ${facts} } }` : ""} }`;
 
@@ -33,9 +55,11 @@ const aboutOne = (repository, number) => {
   const [owner, name] = place(repository).split("/");
   const n = digits(number);
   return `one: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed deleteBranchOnMerge viewerDefaultMergeMethod
+    assignableUsers(first: ${PEOPLE}) { totalCount nodes { login } }
     pullRequest(number: ${n}) { ${FACTS} mergeStateStatus isMergeQueueEnabled isInMergeQueue isCrossRepository viewerCanUpdateBranch viewerCanEnableAutoMerge viewerCanDeleteHeadRef
+      viewerCanUpdate authorAssociation additions deletions changedFiles commits { totalCount } ${HISTORY}
       labels(first: 20) { nodes { name } }
-      reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { name } } } }
+      reviewRequests(first: 20) { nodes { ${REVIEWER} } }
       statusCheckRollup { stages: contexts(first: 100) { totalCount nodes { __typename
         ... on CheckRun { name status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber: ${n}) checkSuite { workflowRun { databaseId event workflow { name } } } }
         ... on StatusContext { context state targetUrl createdAt isRequired(pullRequestNumber: ${n}) } } } } } }`;
@@ -168,6 +192,56 @@ function newest(jobs) {
   return [...last.values()];
 }
 
+const reviewer = (who) => who?.login ?? who?.name;
+
+const PLAIN = { IssueComment: "comment", ReadyForReviewEvent: "ready", ConvertToDraftEvent: "draft", HeadRefForcePushedEvent: "forced", AutoMergeEnabledEvent: "later", MergedEvent: "merged", ClosedEvent: "closed", ReopenedEvent: "reopened" };
+const REVIEWS = { APPROVED: "approved", CHANGES_REQUESTED: "changes", COMMENTED: "reviewed", DISMISSED: "reviewed" };
+
+/** What GitHub calls it, as `{at, what, by, about}`; nothing for what is not said here. */
+function readEvent(node) {
+  const by = (node.actor ?? node.author)?.login ?? null;
+  const of = (what, more) => ({ at: time(node.createdAt ?? node.submittedAt), what, by, ...more });
+  switch (node.__typename) {
+    case "PullRequestCommit": return { at: time(node.commit?.committedDate), what: "commits", by: node.commit?.author?.user?.login ?? null, about: 1 };
+    case "PullRequestReview": return REVIEWS[node.state] ? of(REVIEWS[node.state]) : null;
+    case "ReviewRequestedEvent": return of("asked", { about: reviewer(node.requestedReviewer) ?? null });
+    case "ReviewRequestRemovedEvent": return of("unasked", { about: reviewer(node.requestedReviewer) ?? null });
+    case "LabeledEvent": return of("labelled", { about: node.label?.name });
+    case "UnlabeledEvent": return of("unlabelled", { about: node.label?.name });
+    default: return PLAIN[node.__typename] ? of(PLAIN[node.__typename]) : null;
+  }
+}
+
+/** The newest first. Commits of one person that follow each other are one line, and so are requests
+ * to several people. What is merged is closed as well, and nobody needs to read that. */
+export function history(pr) {
+  const nodes = (pr.timelineItems?.nodes ?? []).filter(Boolean).map(readEvent).filter((one) => one?.at);
+  const isMerged = nodes.some((one) => one.what === "merged");
+  const all = nodes.filter((one) => !(isMerged && one.what === "closed")).sort((a, b) => a.at - b.at);
+  const lines = [];
+  for (const one of all) {
+    const last = lines.at(-1);
+    const goesOn = last?.what === one.what && last.by === one.by;
+    if (goesOn && one.what === "commits") [last.about, last.at] = [last.about + 1, one.at];
+    else if (goesOn && one.what === "asked" && one.about) [last.about, last.at] = [[...last.about, one.about], one.at];
+    else lines.push(one.what === "asked" ? { ...one, about: one.about ? [one.about] : [] } : one);
+  }
+  const first = { at: time(pr.createdAt), what: "opened", by: pr.author?.login ?? null };
+  return { lines: [...lines.reverse(), first], older: Math.max(0, (pr.timelineItems?.filteredCount ?? 0) - (pr.timelineItems?.nodes?.length ?? 0)) };
+}
+
+/** Who may be asked for a review and has not approved. `again`: who asked for changes. */
+function askable(of, pr, me) {
+  const waits = pr.reviewRequests.nodes.map(({ requestedReviewer: who }) => who?.login);
+  const said = (state) => reviewsOf(pr).filter((one) => one.state === state).map((one) => one.author?.login);
+  const [yes, no] = [said("APPROVED"), said("CHANGES_REQUESTED")];
+  const some = of.assignableUsers?.nodes ?? [];
+  const isOut = (name) => name === me || name === pr.author?.login || waits.includes(name) || yes.includes(name);
+  const all = [...new Set([...no, ...some.map((one) => one?.login)])].filter((name) => isLogin(name) && !isOut(name));
+  return { people: all.map((name) => ({ login: name, again: no.includes(name) })), isCut: (of.assignableUsers?.totalCount ?? 0) > some.length };
+}
+
+const MEMBERS = ["OWNER", "MEMBER", "COLLABORATOR"];
 const WAYS = { squash: "squashMergeAllowed", merge: "mergeCommitAllowed", rebase: "rebaseMergeAllowed" };
 
 export function readOne({ data }, repository) {
@@ -185,7 +259,9 @@ export function readOne({ data }, repository) {
       canRemove: pr.viewerCanDeleteHeadRef === true && pr.isCrossRepository === false && !of.deleteBranchOnMerge, removes: of.deleteBranchOnMerge === true,
       labels: pr.labels.nodes.map((one) => one.name),
       // Somebody whom GitHub does not name is still waited for, but there is nothing to show.
-      waits: pr.reviewRequests.nodes.map(({ requestedReviewer: who }) => who?.login ?? who?.name).filter(Boolean),
+      waits: pr.reviewRequests.nodes.map(({ requestedReviewer: who }) => reviewer(who)).filter(Boolean),
+      ...askable(of, pr, me), history: history(pr), canEdit: pr.viewerCanUpdate === true, isStranger: pr.author?.login !== me && !MEMBERS.includes(pr.authorAssociation),
+      size: { commits: pr.commits?.totalCount ?? 0, files: pr.changedFiles ?? 0, plus: pr.additions ?? 0, minus: pr.deletions ?? 0 },
       reviews: reviewsOf(pr).map((one) => ({ by: one.author?.login ?? null, state: one.state, old: one.commit?.oid !== pr.headRefOid })),
       jobs: newest((nodes?.nodes ?? []).filter(Boolean).map(readJob)), more: Math.max(0, (nodes?.totalCount ?? 0) - (nodes?.nodes.length ?? 0)),
     },

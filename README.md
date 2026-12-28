@@ -1,6 +1,6 @@
 # Pull requests
 
-Your open pull requests on GitHub with their checks, by repository, beside your terminals. A mod for the [Weavr](https://weavr.dev) app.
+Your open pull requests on GitHub with their checks, by repository, beside your terminals: look at them, ask for reviews, hand one to an agent, and merge. A mod for the [Weavr](https://weavr.dev) app.
 
 ![The Weavr window with the panel on the right: a ring with the state of all open pull requests, a small chart of the merged ones, and the cards by repository](pictures/overview.png)
 
@@ -10,9 +10,14 @@ Your open pull requests on GitHub with their checks, by repository, beside your 
 - **Only the repositories you want.** Look at one, or tick the ones that count. The rest neither shows nor tells you anything.
 - **Three views:** yours, the ones that wait for your review, and everything in the chosen repositories.
 - **A card for each:** draft, conflicts, reviews with the number of approvals, and one small sign for each check. What needs you comes first.
-- **The stages of the checks** when you open a card: by workflow and job, failed first, how long each took, and a click leads to its log.
+- **Inside a card, a few sentences first:** what it is and what it waits for. “Waits for a review by elif. 2 of 14 checks failed.” Then the checks by workflow and job, failed first, how long each took, with a click to its log. Then its history, the newest first.
+- **Ask for a review**, from several people at once. Who has approved is not in the list, and who asked for changes can be asked again.
+- **Take it out of draft**, or make it a draft again.
+- **Have an agent review it,** in a new terminal or in one that is there. You see what the agent is told and can change it.
+- **The other mouse button** on a card has what is possible with it now.
 - **Merge from the panel**, now or when the checks pass. If it cannot be merged, the panel says why.
 - **Run failed checks again** and **update the branch** with one press.
+- **The account you mean.** It shows the pull requests of the account that Weavr uses. If `gh` has several, you choose at the top.
 - **News:** when one is merged, closed, approved, commented on or fails, you hear of it, and if you like the agent that works there does too.
 
 ![The cards from close: conflicts, changes wanted, checks running and failed, approved, and a draft](pictures/panel.png)
@@ -23,10 +28,16 @@ It speaks English and Turkish, and takes the colours of the app.
 
 ## What you need
 
-- The Weavr app, version 1.0.14 or later.
-- GitHub's program [`gh`](https://cli.github.com). Log in once with `gh auth login` in a terminal. The mod uses this login and never sees your key.
+- The Weavr app, version 1.0.40 or later.
+- GitHub's program [`gh`](https://cli.github.com), version 2.40 or later. Log in once with `gh auth login` in a terminal. The mod uses this login and never sees your key.
 
 ## How to use it
+
+### Choose the account
+
+The name on top says whose pull requests these are. At first it is the account that Weavr uses. If `gh` does not have that one, the panel says so and shows the active one of `gh`; `gh auth login` in a terminal adds an account, and the panel follows within half a minute.
+
+If `gh` has several accounts, choose one at the top. The choice stays until Weavr uses another account. Nothing is ever mixed: what you ticked, folded and have been told is kept for each account, and the active account of `gh` stays as it is for your other programs.
 
 ### Choose what counts
 
@@ -52,24 +63,50 @@ Right before that, the mod asks GitHub once more. If another account is logged i
 
 **Merge when the checks pass…** is there where the repository allows it and something is still missing. GitHub then does it by itself, also with commits that are pushed until then. To take it back, open the pull request on GitHub.
 
+### Ask for a review
+
+1. Open a card and press **Ask for a review…**, or press the other mouse button on the card.
+2. Switch on everybody you want to ask. The list has the people who can be asked in this repository, without those who have approved or are asked already.
+3. **Ask 2 people** does it.
+
+This needs an account that may write in the repository.
+
+### Hand it to an agent
+
+1. Press **Review by an agent…** in a card or in its menu.
+2. Choose where it goes: a new terminal, with the agent and the workspace, or an agent that runs in one of your terminals. What is named like the repository comes first.
+3. Read what the agent is told, and change it if you like. **Hand it over** gives it to Weavr, which shows it to you once more before it goes, unless you chose otherwise for this mod.
+
+The agent answers in its terminal. It is told to read and to report there, and to change, approve and merge nothing.
+
+### Out of draft
+
+**Take out of draft…** asks once more, because everybody who is asked for a review hears of it then. **Back to draft** is there if GitHub allows it.
+
+### The menu of a card
+
+Press the other mouse button on a card, or the menu key or `Shift+F10` while the keyboard is on it. It opens the pull request on GitHub, copies its address, or leads into the card with the question already asked. It has only what is possible: no **Merge…** for a draft, for example. Whether the rules of the branch allow a merge is known only inside, and said there.
+
 ### Look at a failed check
 
 ![An open card with a failed check: it cannot be merged because a review is missing, and the failed job is on top](pictures/failed.png)
 
-Open the card. The workflow that failed is on top. Click a job for its log, or press **Run the failed ones again** once the whole run has ended.
+Open the card. The workflow that failed is on top. Click a job for its log, or press **Run the failed ones again** once the whole run has ended. If several runs failed, **Run failed checks again…** starts all of them.
 
 ## What it may do
 
 | Permission | Why |
 | --- | --- |
-| `run`: `gh` | To ask GitHub. A program can do everything you can. This mod starts only `gh api graphql` to read, `gh config get user` to notice another login, and, after you pressed something, `gh pr merge`, `gh run rerun` or `gh api` to update a branch |
+| `run`: `gh` | To ask GitHub. A program can do everything you can. This mod starts only `gh api graphql` to read, `gh config get user` to notice a new login, and, after you pressed something, `gh pr merge`, `gh pr ready`, `gh run rerun`, or `gh api` to ask for a review or update a branch |
+| `logins` | To see which account Weavr uses and which ones `gh` has, and to work as the one that is shown |
 | `notify` | To tell you what is new |
-| `terminals` | To find the agent that works in the workspace named like the repository |
-| `send` | To tell that agent what happened, if you may write in the repository. Off until you switch it on. Weavr shows you every line first, unless you turn on “Lines for agents without asking” for this mod |
+| `terminals` | To find the agent that works in the workspace named like the repository, and to offer your terminals for a review |
+| `send` | To tell that agent what happened, if you may write in the repository: off until you switch it on. And to hand it a review when you press for it. Weavr shows you every line first, unless you turn on “Lines for agents without asking” for this mod |
+| `act` | To start an agent in a new terminal when you press **Hand it over**. Weavr shows you the task first, unless you chose otherwise for this mod |
 
 Nothing at GitHub is changed unless you press for it. It never merges past the rules of a branch.
 
-**Words of strangers.** Anybody can write a title or a comment, and an agent may take it for a task. So an agent only hears what happened, in the words of this mod: “Pull request deniz/shop #12 has a new comment.” And it hears only of repositories in which you may write. Of all others only you are told.
+**Words of strangers.** Anybody can write a title or a comment, and an agent may take it for a task. So an agent only hears what happened, in the words of this mod: “Pull request deniz/shop #12 has a new comment.” And it hears only of repositories in which you may write. Of all others only you are told. What an agent is told for a review has the name of the repository and the number, and nothing else from GitHub. But an agent that reviews reads what others wrote. If the author is not a member of the repository, the panel says so before you hand it over.
 
 ## Settings
 
@@ -78,9 +115,9 @@ Nothing at GitHub is changed unless you press for it. It never merges past the r
 | Tell me | on |
 | Also tell the agent in the workspace named like your repository | off |
 | Also every pull request of (owner or owner/repository) | empty |
-| Only this GitHub account | empty: the one `gh` uses |
+| Begin with this GitHub account | empty: the one Weavr uses |
 
-With several accounts, the name on top says whose pull requests these are. If you change the account with `gh auth switch`, the panel follows within half a minute. With **Only this GitHub account** it shows nothing while `gh` uses another one.
+The last one was **Only this GitHub account** before version 2.1. An account you wrote there is still the one that is shown, if `gh` has it, until you choose another at the top.
 
 ## Limits
 
@@ -90,6 +127,8 @@ With several accounts, the name on top says whose pull requests these are. If yo
 - The number of approvals counts only people who may write to the repository.
 - The chart shows your own merged pull requests, at most 100 for a day.
 - A repository with a merge queue: merge it on GitHub.
+- The history has the last 60 things that happened, and up to 100 people are offered for a review. Teams are asked on GitHub.
+- An agent reads the pull request with the account that `gh` uses by itself. If that one may not see the repository, neither may the agent.
 - Checks that were skipped have no sign on the card. They are in the list when you open it.
 
 ## Install
@@ -100,7 +139,7 @@ In the Weavr app, open the page for mods and themes. Find **Pull requests** in t
 weavr-dev/mod-pull-requests
 ```
 
-It is copied to your computer and stays off until you turn it on. Before that, a window names the permissions above. If you have version 1 of this mod, what it knows stays.
+It is copied to your computer and stays off until you turn it on. Before that, a window names the permissions above. From an earlier version what it knows stays. Version 2.1 asks for two permissions more, so it waits until you agree.
 
 ## Change it
 
@@ -108,11 +147,14 @@ Fork this repository and enter the address of your fork in the app. Or change th
 
 | File | |
 | --- | --- |
+| [`account.js`](account.js) | Which account is shown |
 | [`github.js`](github.js) | What GitHub is asked and how the answers are read |
 | [`choose.js`](choose.js) | Which repositories count, and the order |
 | [`change.js`](change.js) | What may be changed at GitHub, and the lines for `gh` |
 | [`events.js`](events.js) | What is news, and how it is said |
-| [`panel.js`](panel.js), [`words.js`](words.js) | What the panel shows, in both languages |
+| [`story.js`](story.js) | The sentences about one, and its history |
+| [`hand.js`](hand.js) | To whom a review can go, and what the agent is told |
+| [`panel.js`](panel.js), [`card.js`](card.js), [`bits.js`](bits.js), [`words.js`](words.js) | What the panel shows, in both languages |
 | [`main.js`](main.js) | Puts it together |
 
 The tests need no app and no GitHub: `node --test`, with Node 22.24 or later and no packages. [`test/stand-in.mjs`](test/stand-in.mjs) stands in for the app and shows the panel as text.

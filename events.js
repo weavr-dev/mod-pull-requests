@@ -1,12 +1,6 @@
 // What changed since the last time, and how it is said. No calls to Weavr here.
 import { isPlace } from "./github.js";
 
-/** The login somebody typed, with or without `@`; `null`: the one `gh` uses. */
-export const named = (typed) => typed?.trim().replace(/^@/, "") || null;
-/** Whether it may stand in a command that somebody copies. */
-export const isLogin = (name) => /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name);
-export const isOther = (only, login) => only !== null && only.toLowerCase() !== login?.toLowerCase();
-
 const MOST = 400;
 
 /**

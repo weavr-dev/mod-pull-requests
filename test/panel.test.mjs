@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { start } from "./stand-in.mjs";
-import { NOW, ago, changed, job, oid, often, one, pull, rare, review } from "./shop.mjs";
+import { NOW, ago, changed, event, job, oid, often, one, pull, rare, review } from "./shop.mjs";
 import { WORDS } from "../words.js";
 
 const ok = (out) => ({ code: 0, out: typeof out === "string" ? out : JSON.stringify(out), err: "" });
@@ -18,7 +18,9 @@ function gh(what = {}) {
     return got.data ? ok(got) : got;
   };
 }
-const open = (what, more = {}) => start({ now: NOW, settings: { tell: true, agent: false, also: "", only: "" }, store: { "seen deniz": {}, "since deniz": ago(1), login: "deniz" }, exec: gh(what), ...more });
+/** `gh` has one login here, and Weavr uses the same. */
+const base = { now: NOW, settings: { tell: true, agent: false, also: "", only: "" }, login: "deniz", accounts: () => ({ logins: ["deniz"], active: "deniz" }) };
+const open = (what, more = {}) => start({ ...base, store: { "seen deniz": {}, "since deniz": ago(1) }, exec: gh(what), ...more });
 const changes = (app) => app.of("gh").filter((args) => kind(args) === "change");
 const asked = (app, what) => app.of("gh").filter((args) => kind(args) === what);
 const fits = (app, width = 260) => { app.shows(); assert.ok(app.least <= width, `it needs ${app.least}`); };
@@ -26,14 +28,17 @@ const fits = (app, width = 260) => { app.shows(); assert.ok(app.least <= width, 
 // ---- states ----
 
 test("nobody is logged in", async () => {
-  const app = await open({ often: fail("To get started with GitHub CLI, please run:  gh auth login"), login: fail("not logged in") });
+  const app = await open({ login: fail("not logged in") }, { accounts: () => ({ logins: [], active: null }) });
   assert.match(app.shows(), /`gh` is not logged in\. Run `gh auth login`/);
-  assert.doesNotMatch(app.shows(), /deniz|Asking/);
+  assert.doesNotMatch(app.shows(), /@deniz\n|Asking/);
+  assert.equal(asked(app, "often").length, 0, "GitHub is asked for nobody");
   fits(app);
+  const refused = await open({ often: fail("To get started with GitHub CLI, please run:  gh auth login") });
+  assert.match(refused.shows(), /`gh` is not logged in\. Run `gh auth login`/);
 });
 
 test("gh is missing", async () => {
-  const app = await open({}, { exec: () => { throw new Error("the program `gh` was not found"); } });
+  const app = await open({}, { accounts: () => { throw new Error("the program `gh` was not found"); }, exec: () => { throw new Error("the program `gh` was not found"); } });
   assert.match(app.shows(), /`gh` is missing\. Install it from cli\.github\.com/);
   fits(app);
 });
@@ -360,8 +365,8 @@ test("not now, and nothing happens", async () => {
   assert.equal(changes(app).length, 0);
 });
 
-test("nothing is changed when the login, the commit or the target is another one than shown", async () => {
-  const later = { login: () => one(12, {}, "elif"), commit: () => one(12, { headRefOid: oid(2) }), target: () => one(12, { baseRefName: "release" }), ended: () => one(12, { state: "CLOSED" }) };
+test("nothing is changed when the commit or the target is another one than shown", async () => {
+  const later = { commit: () => one(12, { headRefOid: oid(2) }), target: () => one(12, { baseRefName: "release" }), ended: () => one(12, { state: "CLOSED" }) };
   for (const [why, answer] of Object.entries(later)) {
     let isLater = false;
     const app = await opened(() => (isLater ? answer() : one(12)));
@@ -372,6 +377,17 @@ test("nothing is changed when the login, the commit or the target is another one
     assert.equal(changes(app).length, 0, why);
     assert.ok(app.shows().includes(WORDS.en.not[why]), `${why}: ${app.shows()}`);
   }
+});
+
+test("nothing is changed when GitHub answers for somebody else", async () => {
+  let isLater = false;
+  const app = await opened(() => one(12, {}, isLater ? "elif" : "deniz"));
+  await app.press("Merge…");
+  isLater = true;
+  await app.pass(1000);
+  await app.press("Yes, merge");
+  assert.equal(changes(app).length, 0);
+  assert.match(app.shows(), /Nothing was changed/);
 });
 
 test("new commits that come while it asks take the question away", async () => {
@@ -415,6 +431,190 @@ test("the branch is updated and failed checks run again, with one press each", a
   assert.doesNotMatch(reader.shows(), /Run the failed ones again/);
 });
 
+// ---- what the panel can do ----
+
+const people = ["deniz", "elif", "can", "ada"];
+
+test("a review is asked for: several people at once, and nobody who approved", async () => {
+  const app = await opened({ people, reviews: [review("can"), review("ada", "CHANGES_REQUESTED", oid(9))] });
+  await app.press("Ask for a review…");
+  assert.match(app.shows(), /Who should review deniz\/shop #12\?\n\[ \] @ada · wants changes\n\[ \] @elif\n\[Ask\]-/);
+  fits(app);
+  await app.press("@ada · wants changes");
+  await app.press("@elif");
+  assert.equal(changes(app).length, 0);
+  const before = app.of("gh").length;
+  await app.press("Ask 2 people");
+  const [question, change] = app.of("gh").slice(before);
+  assert.equal(kind(question), "one", "everything is looked at once more");
+  assert.deepEqual(change, ["api", "--method", "POST", "repos/deniz/shop/pulls/12/requested_reviewers", "-f", "reviewers[]=ada", "-f", "reviewers[]=elif"]);
+  assert.match(app.shows(), /<check> They are asked for a review\./);
+  assert.ok(app.as.every((as) => as === "deniz" || as === undefined));
+});
+
+test("somebody who approved in the meantime is not asked, and then nobody is", async () => {
+  let isLater = false;
+  const app = await opened(() => one(12, { people, reviews: isLater ? [review("elif")] : [] }));
+  await app.press("Ask for a review…");
+  await app.press("@elif");
+  await app.press("@can");
+  isLater = true;
+  await app.press("Ask 2 people");
+  assert.equal(changes(app).length, 0);
+  assert.match(app.shows(), /Nobody was asked/);
+});
+
+test("with many people one can look for a name, and with nobody to ask it says so", async () => {
+  const many = Array.from({ length: 30 }, (_, i) => `person-${i}`);
+  const app = await opened({ people: many, repo: { assignableUsers: { totalCount: 140, nodes: many.map((login) => ({ login })) } } });
+  await app.press("Ask for a review…");
+  assert.match(app.shows(), /The first 100 people/);
+  await app.type("find a person", "ON-2");
+  assert.deepEqual(app.parts("switch").map((one) => one.label).filter((label) => label.startsWith("@")).length, 11);
+  const none = await opened({ people: ["deniz"] });
+  await none.press("Ask for a review…");
+  assert.match(none.shows(), /There is nobody to ask/);
+  const reader = await opened({ people, repo: { viewerPermission: "READ" } });
+  assert.doesNotMatch(reader.shows(), /Ask for a review/);
+});
+
+test("out of draft with two presses, and back with one", async () => {
+  let isDraft = true;
+  const app = await opened(() => one(12, { isDraft, mergeStateStatus: "BLOCKED" }), { change: (args) => { isDraft = args.includes("--undo"); return ok(""); } });
+  assert.doesNotMatch(app.shows(), /Back to draft/);
+  await app.press("Take out of draft…");
+  assert.match(app.shows(), /Take deniz\/shop #12 out of draft\?/);
+  await app.press("Yes, take it out");
+  assert.equal(changes(app).length, 0, "a double click is not a yes");
+  await app.pass(1000);
+  await app.press("Yes, take it out");
+  assert.deepEqual(changes(app), [["pr", "ready", "12", "-R", "deniz/shop"]]);
+  assert.match(app.shows(), /It is no draft any more/);
+  await app.press("Back to draft");
+  assert.deepEqual(changes(app)[1], ["pr", "ready", "12", "-R", "deniz/shop", "--undo"]);
+  const other = await opened({ isDraft: true, viewerCanUpdate: false });
+  assert.doesNotMatch(other.shows(), /out of draft|Back to draft/);
+});
+
+const AGENTS = [{ id: "one", name: "Agent One" }, { id: "two", name: "Agent Two" }];
+const working = (name, id = name) => ({ id, name, workspace: name, agent: "Demo Agent", state: "done" });
+
+test("an agent reviews it: a new one, with a line that can be changed before it goes", async () => {
+  const app = await opened({}, {}, { agents: AGENTS, terminals: [working("till"), working("shop")] });
+  await app.press("Review by an agent…");
+  assert.match(app.shows(), /Goes to: A new terminal\nAgent: Agent One\nWorkspace: shop/);
+  fits(app);
+  assert.equal(app.of("start").length, 0);
+  await app.choose("which agent", "two");
+  await app.press("Hand it over");
+  const [[sent]] = app.of("start");
+  assert.deepEqual([sent.agent, sent.workspace, sent.name], ["two", "shop", "Review 12"]);
+  assert.match(sent.task, /^Review the pull request deniz\/shop#12\. /);
+  assert.ok(!sent.task.includes("Refund"), "a title never gets into it");
+  assert.match(app.shows(), /The agent has it/);
+  assert.equal(changes(app).length, 0, "nothing at GitHub is changed");
+  // The next time the same agent is offered, and what is written in the field goes.
+  await app.press("Review by an agent…");
+  assert.match(app.shows(), /Agent: Agent Two/);
+  const { id } = app.parts("field").find((field) => field.id.startsWith("line"));
+  await app.type(id, "Only look at the tests of deniz/shop#12.");
+  await app.press("Hand it over");
+  assert.equal(app.of("start")[1][0].task, "Only look at the tests of deniz/shop#12.");
+  await app.press("Review by an agent…");
+  await app.type(app.parts("field").find((field) => field.id.startsWith("line")).id, "  ");
+  assert.match(app.shows(), /\[Hand it over\]-/);
+});
+
+test("or one that is there; while it is asked about it says so, and why it did not go", async () => {
+  let answer = null;
+  const app = await opened({ authorAssociation: "NONE", by: "stranger" }, {}, { agents: AGENTS, terminals: [working("shop", "t1")], send: () => new Promise((_, no) => { answer = no; }) });
+  await app.press("Review by an agent…");
+  assert.match(app.shows(), /not a member of this repository/);
+  await app.choose("hand to", "t1");
+  assert.doesNotMatch(app.shows(), /Workspace:/);
+  await app.press("Hand it over");
+  assert.deepEqual(app.of("send").map(([to]) => to), ["t1"]);
+  assert.match(app.shows(), /Weavr has it/);
+  answer(new Error("its owner did not agree"));
+  await app.settle();
+  assert.match(app.shows(), /It did not go to the agent: its owner did not agree/);
+});
+
+test("without any agent it says so", async () => {
+  const app = await opened({}, {}, { agents: [], terminals: [] });
+  await app.press("Review by an agent…");
+  assert.match(app.shows(), /No agent that Weavr can start is installed/);
+  await app.press("Not now");
+  assert.doesNotMatch(app.shows(), /No agent/);
+});
+
+test("the menu of a card has what is possible now, and leads inside for what changes something", async () => {
+  const mine = [pull(12, { title: "Refund an order" }), pull(13, { isDraft: true, checks: { FAILURE: 2 } }), pull(14, { by: "elif", may: "READ" })];
+  const app = await open({ often: often({ mine }), one: (args) => one(Number(said(args).match(/pullRequest\(number: (\d+)/)[1]), { isDraft: said(args).includes("13"), jobs: [job("a", "FAILURE", { run: 8 }), job("b", "FAILURE", { run: 9 })] }) }, { agents: AGENTS, terminals: [working("shop")] });
+  const titles = (name) => app.menu(name).map((row) => row.title);
+  assert.deepEqual(titles("Refund"), ["Open on GitHub", "Copy the address", "Ask for a review…", "Review by an agent…", "Merge…"]);
+  assert.deepEqual(titles("Change 13"), ["Open on GitHub", "Copy the address", "Ask for a review…", "Review by an agent…", "Take out of draft…", "Run failed checks again…"]);
+  assert.deepEqual(titles("Change 14"), ["Open on GitHub", "Copy the address", "Review by an agent…"]);
+  await app.pick("Refund", "Copy the address");
+  assert.deepEqual(app.of("copy"), [["https://github.com/deniz/shop/pull/12"]]);
+  assert.match(app.shows(), /The address is copied/);
+  await app.pick("Refund", "Open on GitHub");
+  assert.deepEqual(app.of("open"), [["https://github.com/deniz/shop/pull/12"]]);
+  await app.pick("Refund", "Merge…");
+  assert.match(app.shows(), /Merge deniz\/shop #12\?/);
+  await app.press("Back");
+  await app.pick("Change 13", "Take out of draft…");
+  assert.match(app.shows(), /Take deniz\/shop #13 out of draft\?/);
+  await app.press("Back");
+  await app.pick("Refund", "Ask for a review…");
+  assert.match(app.shows(), /Who should review deniz\/shop #12\?/);
+  await app.press("Back");
+  await app.pick("Change 14", "Review by an agent…");
+  assert.match(app.shows(), /Who should look at deniz\/shop #14\?/);
+  await app.press("Back");
+  assert.equal(changes(app).length, 0);
+  await app.pick("Change 13", "Run failed checks again…");
+  assert.match(app.shows(), /Run the failed checks of deniz\/shop #13 again\?/);
+  await app.pass(1000);
+  await app.press("Yes, run them");
+  assert.deepEqual(changes(app), [["run", "rerun", "8", "-R", "deniz/shop", "--failed"], ["run", "rerun", "9", "-R", "deniz/shop", "--failed"]]);
+});
+
+test("when the second of two changes fails it does not say that nothing was done", async () => {
+  let times = 0;
+  const app = await opened({ jobs: [job("a", "FAILURE", { run: 8 }), job("b", "FAILURE", { run: 9 })] }, { change: () => ((times += 1) > 1 ? fail("too old") : ok("")) });
+  await app.press("Run failed checks again…");
+  await app.pass(1000);
+  await app.press("Yes, run them");
+  assert.match(app.shows(), /Not all of it was done: too old/);
+});
+
+test("merging from the menu waits until GitHub has worked out whether it can, and says why if not", async () => {
+  let times = 0;
+  const mine = [pull(12, { title: "Refund an order" })];
+  const app = await open({ often: often({ mine }), one: () => one(12, (times += 1) < 2 ? { mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" } : {}) });
+  await app.pick("Refund", "Merge…");
+  assert.doesNotMatch(app.shows(), /Yes, merge/);
+  await app.pass(3500);
+  assert.match(app.shows(), /Yes, merge/);
+  const held = await open({ often: often({ mine }), one: one(12, { mergeStateStatus: "BLOCKED" }) });
+  await held.pick("Refund", "Merge…");
+  assert.match(held.shows(), /It cannot be merged now:/);
+});
+
+test("inside: what it is and waits for in a few sentences, and its history, shortened", async () => {
+  const events = Array.from({ length: 9 }, (_, i) => event("LabeledEvent", "elif", 60 - i, { label: { name: `label-${i}` } }));
+  const app = await opened({ createdAt: ago(180), requests: ["elif"], jobs: [job("a", "FAILURE"), job("b")], events });
+  const text = app.shows();
+  assert.match(text, /You opened it 3 h ago, to go into main\. 3 commits, 4 files, \+120 −8\.\nWaits for a review by elif\. 1 of 2 checks failed\./);
+  assert.match(text, /History\n<tag> @elif added the label label-8 52 min\n/);
+  assert.doesNotMatch(text, /label-2|opened it 3 h$/m);
+  assert.match(text, /\[5 more\]/);
+  await app.press("5 more");
+  assert.match(app.shows(), /@deniz opened it 3 h$/m);
+  fits(app);
+});
+
 test("nothing at GitHub is changed without a press, however long it stands there", async () => {
   const app = await opened({ mergeStateStatus: "BEHIND", viewerCanUpdateBranch: true, viewerCanEnableAutoMerge: true, jobs: [job("test", "FAILURE")] });
   await app.pass(3600000);
@@ -423,45 +623,107 @@ test("nothing at GitHub is changed without a press, however long it stands there
 
 // ---- whose it is ----
 
-test("another login takes the place of the former one whole, also of an open one", async () => {
-  let login = "deniz";
-  const app = await start({
-    now: NOW, settings: { tell: true, only: "" }, store: { login: "deniz", "seen deniz": {}, "since deniz": ago(1) },
-    exec: gh({ login: () => ok(login), often: () => often({ login, mine: [pull(login === "deniz" ? 12 : 30)] }), rare: () => rare({ login, repositories: { [`${login}/shop`]: 1 } }), one: () => one(12, {}, login) }),
-  });
-  await app.press("Change 12");
-  await app.press("Merge…");
-  login = "elif";
-  await app.pass(31000);
-  assert.match(app.shows(), /@elif/);
-  assert.doesNotMatch(app.shows(), /deniz\/shop #12|Yes, merge/);
-  assert.match(app.shows(), /Change 30/);
-});
+/** Weavr uses deniz, and gh has elif-shop too, which it uses by itself. */
+const two = { login: "deniz", accounts: () => ({ logins: ["elif-shop", "deniz"], active: "elif-shop" }) };
+/** GitHub answers for the login that it is asked as. */
+const each = (app = {}) => (args, of, as) => gh({
+  login: ok("elif-shop"), often: () => often({ login: as, mine: [pull(as === "deniz" ? 12 : 30, { by: as, repository: `${as}/shop` })], ...app.often }),
+  rare: () => rare({ login: as, repositories: { [`${as}/shop`]: 1 } }), one: () => one(12, { repository: `${as}/shop`, ...app.one }, as),
+})(args, of);
 
-test("a login that changes between the question and the yes changes nothing", async () => {
-  let login = "deniz";
-  const app = await start({ now: NOW, settings: { tell: true, only: "" }, store: { login: "deniz", "seen deniz": {}, "since deniz": ago(1) }, exec: gh({ login: () => ok(login), often: () => often({ login, mine: [pull(12)] }), rare: () => rare({ login }), one: () => one(12, {}, login) }) });
-  await app.press("Change 12");
-  await app.press("Merge…");
-  login = "elif";
-  await app.pass(1000);
-  await app.press("Yes, merge");
-  assert.equal(changes(app).length, 0);
-  assert.match(app.shows(), /`gh` uses another account now/);
-  await app.pass(2000);
-  assert.match(app.shows(), /@elif[\s\S]*`gh` uses another account now/);
-  await app.press("Change 12");
-  assert.doesNotMatch(app.shows(), /another account/);
-});
-
-test("only one account: of another nothing is shown", async () => {
-  const app = await open({ often: often({ login: "elif", mine: [pull(12)] }) }, { settings: { tell: true, only: "@deniz" } });
-  const text = app.shows();
-  assert.match(text, /logged in as @elif\. This mod shows only deniz/);
-  assert.match(text, /gh auth switch --user deniz/);
-  assert.doesNotMatch(text, /Change 12|ring/);
-  assert.equal(app.of("notify").length, 0);
+test("it is about the account that Weavr uses, whichever gh uses by itself, and nothing is mixed", async () => {
+  const app = await open({}, { ...two, exec: each() });
+  assert.match(app.shows(), /GitHub account: @deniz/);
+  assert.match(app.shows(), /Change 12/);
+  await app.pass(120000);
+  assert.deepEqual([...new Set(app.of("gh").map((args, i) => [kind(args) === "login", app.as[i]].join()))], ["false,deniz", "true,"]);
   fits(app);
+});
+
+test("another account can be chosen; it stays after a restart, and until Weavr uses another", async () => {
+  const app = await open({}, { ...two, exec: each() });
+  await app.press("Change 12");
+  await app.press("Merge…");
+  await app.press("Back");
+  await app.choose("account", "elif-shop");
+  await app.pass(1000);
+  assert.match(app.shows(), /GitHub account: @elif-shop[\s\S]*Change 30/);
+  assert.doesNotMatch(app.shows(), /Change 12|deniz\/shop/);
+  assert.ok(app.of("gh").every((args) => !args.includes("switch")), "the active login of gh stays");
+  const again = await open({}, { ...two, exec: each(), store: Object.fromEntries(app.store) });
+  assert.match(again.shows(), /GitHub account: @elif-shop/);
+  // Back at the usual one nothing is remembered.
+  await again.choose("account", "deniz");
+  assert.equal(again.store.has("account"), false);
+  // A change of the account of Weavr is followed.
+  const logins = { accounts: () => ({ logins: ["elif-shop", "deniz", "ada"], active: "elif-shop" }) };
+  const third = await open({}, { ...two, ...logins, exec: each(), store: Object.fromEntries(app.store) });
+  third.login = "ada";
+  await third.hear("login", "ada");
+  await third.pass(1000);
+  assert.match(third.shows(), /GitHub account: @ada/);
+});
+
+test("the account of Weavr is not in gh: it says so and how to add it, and shows the active one", async () => {
+  let logins = ["elif-shop"];
+  let active = "elif-shop";
+  const app = await open({}, { login: "deniz", accounts: () => ({ logins, active }), exec: (args, of, as) => (kind(args) === "login" ? ok(active) : each()(args, of, as)) });
+  assert.match(app.shows(), /@elif-shop\n`gh` does not have the account @deniz\. To add it, run `gh auth login`/);
+  fits(app);
+  // Once it is there it is taken, without a press.
+  [logins, active] = [["elif-shop", "deniz"], "deniz"];
+  await app.pass(40000);
+  assert.match(app.shows(), /GitHub account: @deniz/);
+  assert.doesNotMatch(app.shows(), /does not have/);
+});
+
+test("the setting of the earlier version is where one begins", async () => {
+  const settings = { ...base.settings, only: "@Elif-Shop" };
+  const app = await open({}, { ...two, settings, exec: each() });
+  assert.match(app.shows(), /GitHub account: @elif-shop[\s\S]*Change 30/);
+  await app.choose("account", "deniz");
+  await app.pass(1000);
+  assert.match(app.shows(), /GitHub account: @deniz/);
+  app.settings = { ...settings, only: "deniz" };
+  await app.hear("settings", app.settings);
+  assert.equal(app.store.has("account"), false, "who names one in the settings means that one");
+});
+
+test("an answer for the former account changes nothing in the new one", async () => {
+  let hold = null;
+  let isSlow = false;
+  const app = await open({}, { ...two, exec: async (args, of, as) => { if (isSlow && as === "deniz" && kind(args) === "often") await new Promise((done) => { hold = done; }); return each()(args, of, as); } });
+  isSlow = true;
+  await app.pass(31000);
+  await app.choose("account", "elif-shop");
+  hold();
+  await app.settle();
+  assert.doesNotMatch(app.shows(), /Change 12/);
+  await app.pass(1000);
+  assert.match(app.shows(), /Change 30/);
+  assert.equal(app.store.get("seen elif-shop") !== undefined, true);
+});
+
+test("an account that changes between the yes and the change changes nothing", async () => {
+  let isLate = false;
+  const app = await open({}, { ...two, exec: async (args, of, as) => { if (isLate && kind(args) === "one") { isLate = false; await of.choose("account", "elif-shop"); } return each()(args, of, as); } });
+  await app.press("Change 12");
+  await app.press("Merge…");
+  await app.pass(1000);
+  isLate = true;
+  // The choice is on the list, so it is Weavr that changes here.
+  const { choose } = app;
+  app.choose = async () => { app.login = "elif-shop"; await app.hear("login", "elif-shop"); };
+  await app.press("Yes, merge");
+  app.choose = choose;
+  assert.equal(changes(app).length, 0);
+  assert.match(app.shows(), /the account is another one now/);
+});
+
+test("an answer that is not of the account that was asked is not believed", async () => {
+  const app = await open({ often: often({ login: "elif", mine: [pull(12)] }) });
+  assert.doesNotMatch(app.shows(), /Change 12/);
+  assert.equal(app.of("notify").length, 0);
 });
 
 test("the memory of version 1 goes on: the first look at a new login only learns", async () => {
@@ -479,7 +741,6 @@ test("a title never reaches an agent", async () => {
   assert.deepEqual(app.of("send"), [["t1", "Pull request deniz/shop #7 has a new comment."]]);
 });
 
-const working = (name) => ({ id: name, name, workspace: name, agent: "Demo Agent", state: "done" });
 const tells = { settings: { tell: true, agent: true, only: "" }, terminals: [working("shop"), working("till")] };
 
 test("an agent hears only of a repository in which its owner may write", async () => {

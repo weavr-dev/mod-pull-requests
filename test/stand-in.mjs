@@ -47,6 +47,7 @@ function check(part, depth, count) {
   const size = (part.size ?? 13) * 0.56;
   switch (part.is) {
     case "column": case "scroll": case "row": {
+      if (part.menu && part.menu.length > 20) wrong("a menu has at most 20 rows");
       const all = part.of.map((inner) => check(inner, depth + 1, count));
       const shown = part.of.map((inner, i) => [inner, all[i]]).filter(([inner]) => inner !== null && typeof inner !== "boolean").map(([, width]) => width);
       const inner = part.is === "row" && !part.wrap ? shown.reduce((sum, width) => sum + width, 0) + (part.gap ?? 0) * Math.max(0, shown.length - 1) : Math.max(0, ...shown);
@@ -104,11 +105,12 @@ function words(part) {
 
 const all = (part) => (part && typeof part === "object" ? [part, ...(part.of ?? []).flatMap(all)] : []);
 
-/** Starts the mod in this folder. `exec(args)` answers for `gh`, `send(terminal, line)` for an
- * agent; `calls` has all that was asked. With `agents` the app can start agents. */
-export async function start({ now, language = "en", settings = {}, store = {}, terminals = [], workspace = null, exec, send = () => true, agents = null, more = {} }) {
-  const hears = { terminals: [], command: [], settings: [] };
-  const app = { calls: [], store: new Map(Object.entries(store)), language, settings, terminals, now, said: [] };
+/** Starts the mod in this folder. `exec(args, app, as)` answers for `gh`, `send(terminal, line)` for
+ * an agent; `calls` has all that was asked, `app.as` for which login. `login` is that of Weavr,
+ * `accounts()` what `gh` has. */
+export async function start({ now, language = "en", settings = {}, store = {}, terminals = [], workspace = null, exec, send = () => true, begin = () => ({ id: "new" }), agents = [], login = null, accounts, more = {} }) {
+  const hears = { terminals: [], command: [], settings: [], login: [] };
+  const app = { calls: [], as: [], store: new Map(Object.entries(store)), language, settings, terminals, now, login, agents, said: [] };
   let [draw, pressed, timers, number, outside, noticed] = [null, false, [], 0, 0, -Infinity];
   const call = (name, ...about) => { app.calls.push([name, ...about]); return Promise.resolve(true); };
   const byPress = (name) => (...about) => (pressed ? call(name, ...about) : wrong(`${name} without a press`));
@@ -133,13 +135,17 @@ export async function start({ now, language = "en", settings = {}, store = {}, t
       return call("notify", title, body);
     },
     send: async (terminal, line, ...how) => { app.calls.push(["send", terminal.id ?? terminal, line, ...how]); return send(terminal.id ?? terminal, line, app); },
-    exec: async (program, args) => {
+    login: () => app.login,
+    logins: async () => { app.calls.push(["logins"]); return structuredClone(await accounts(app)); },
+    agents: () => structuredClone(app.agents),
+    start: async (how) => { app.calls.push(["start", how]); return begin(how, app); },
+    exec: async (program, args, { as } = {}) => {
       if (outside >= AT_ONCE) wrong(`more than ${AT_ONCE} requests at once`);
       outside += 1;
       app.calls.push([program, ...args]);
-      try { return await exec(args, app); } finally { outside -= 1; }
+      app.as.push(as);
+      try { return await exec(args, app, as); } finally { outside -= 1; }
     },
-    ...(agents && { agents: async () => structuredClone(agents), start: async (how) => { app.calls.push(["start", how]); return { id: `new${app.of("start").length}`, name: how.name }; } }),
     ...more,
   });
   globalThis.console = { ...globalThis.console, log: (...what) => app.said.push(what.join(" ")) };
@@ -178,6 +184,9 @@ export async function start({ now, language = "en", settings = {}, store = {}, t
     const part = (fits.length ? fits : can.filter((one) => nameOf(one).includes(name)))[nth] ?? wrong(`nothing to press is called ${name}: ${can.map(nameOf).join(" | ")}`);
     await press(part.press, part.is === "switch" ? !part.on : null);
   };
+  /** The rows that the other mouse button offers for what is called so. */
+  app.menu = (name) => all(draw()).find((part) => part.menu?.length && words(part).includes(name)).menu;
+  app.pick = (name, title) => press((app.menu(name).find((row) => row.title === title) ?? wrong(`the menu has no ${title}`)).press, null);
   app.choose = (id, value) => press(all(draw()).find((part) => part.is === "choice" && part.id === id).change, value);
   app.type = (id, text) => press(all(draw()).find((part) => part.is === "field" && part.id === id).change, text);
   app.parts = (is) => all(draw()).filter((part) => part.is === is);
