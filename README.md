@@ -2,7 +2,7 @@
 
 Your open pull requests on GitHub with their checks, by repository, beside your terminals: look at them, ask for reviews, hand one to an agent, and merge. A mod for the [Weavr](https://weavr.dev) app.
 
-![The Weavr window with the panel on the right: a ring with the state of all open pull requests, a small chart of the merged ones, and the cards by repository](pictures/overview.png)
+![The Weavr window with the panel on the right: the account, a ring with the state of all open pull requests, a small chart of the merged ones, and the cards by repository](pictures/overview.png)
 
 ## What you get
 
@@ -20,7 +20,7 @@ Your open pull requests on GitHub with their checks, by repository, beside your 
 - **The account you mean.** It shows the pull requests of the account that Weavr uses. If `gh` has several, you choose at the top.
 - **News:** when one is merged, closed, approved, commented on or fails, you hear of it, and if you like the agent that works there does too.
 
-![The cards from close: conflicts, changes wanted, checks running and failed, approved, and a draft](pictures/panel.png)
+![The panel from close: the account, the numbers, and the first cards with conflicts, changes wanted, and running checks](pictures/panel.png)
 
 It speaks English and Turkish, and takes the colours of the app.
 
@@ -51,7 +51,7 @@ To look at one repository only for a moment, choose it in the list. Click the na
 
 ### Merge
 
-![An open card: whether it can be merged, the stages of its checks, and the reviews](pictures/open-card.png)
+![An open card: a few sentences about it, whether it can be merged, the stages of its checks, the reviews, and its history](pictures/open-card.png)
 
 1. Click a card.
 2. If GitHub says that it can be merged, there is a button **Merge…**. Above it you choose how, if the repository allows more than one way, and whether the branch goes afterwards.
@@ -71,6 +71,8 @@ Right before that, the mod asks GitHub once more. If another account is logged i
 
 This needs an account that may write in the repository.
 
+![The people who can be asked for a review, each with a switch](pictures/people.png)
+
 ### Hand it to an agent
 
 1. Press **Review by an agent…** in a card or in its menu.
@@ -79,6 +81,8 @@ This needs an account that may write in the repository.
 
 The agent answers in its terminal. It is told to read and to report there, and to change, approve and merge nothing.
 
+![A new terminal, the agent, the workspace, and what the agent is told](pictures/agent.png)
+
 ### Out of draft
 
 **Take out of draft…** asks once more, because everybody who is asked for a review hears of it then. **Back to draft** is there if GitHub allows it.
@@ -86,6 +90,8 @@ The agent answers in its terminal. It is told to read and to report there, and t
 ### The menu of a card
 
 Press the other mouse button on a card, or the menu key or `Shift+F10` while the keyboard is on it. It opens the pull request on GitHub, copies its address, or leads into the card with the question already asked. It has only what is possible: no **Merge…** for a draft, for example. Whether the rules of the branch allow a merge is known only inside, and said there.
+
+![The menu of a card: open on GitHub, copy the address, ask for a review, review by an agent, merge](pictures/menu.png)
 
 ### Look at a failed check
 
