@@ -1,10 +1,11 @@
 // What the panel shows. It is given what is known and what a press does, and keeps nothing itself.
 import { bars, checksOf, groups, isTicked, need, ring } from "./choose.js";
-import { LOOKS, note, sign, small, where } from "./bits.js";
+import { LOOKS, note, sign, small, title, where } from "./bits.js";
 import { onePage } from "./card.js";
 import { offered } from "./change.js";
 import { days } from "./github.js";
 import { SIGNS, long } from "./story.js";
+import { EVENTS, original } from "./texts.js";
 import { byDay, clock } from "./told.js";
 
 const CARDS = 60;
@@ -192,6 +193,32 @@ function placesPage({ kept, known, open, find, repositories, words }, does) {
   ];
 }
 
+// ---- ready texts ----
+
+function textPart(key, { own, typing, fields, words }, does) {
+  const names = ["{repository}", "{number}", ...(key === "task" ? [] : ["{who}"])];
+  const together = `${names.slice(0, -1).join(", ")} ${words.and} ${names.at(-1)}`;
+  const why = typing[key];
+  return ui.column(
+    { gap: 4 },
+    title(words.textOf[key]),
+    ui.field(`text ${key} ${fields}`, { label: words.textOf[key], value: own[key] ?? original(key, words), change: (text) => does.text(key, text) }),
+    Boolean(why) && note("cross", "warning", typeof words.textNot[why] === "function" ? words.textNot[why](together) : words.textNot[why]),
+    // The field is one line; all of it stands here.
+    key === "task" && [small(own.task ?? original("task", words), { colour: "text" }), small(words.textsWords(together)), small(words.textsCare)],
+    Boolean(own[key] || why) && ui.row(ui.button(words.textsBack, () => does.original(key))),
+  );
+}
+
+const textsPage = (state, does) => [
+  ui.row({ gap: 6 }, ui.icon("back", { label: state.words.back, press: does.back }), ui.text(state.words.texts, { weight: "bold", cut: true, grow: true })),
+  small(state.words.textsWhat),
+  textPart("task", state, does),
+  ui.line(),
+  small(state.words.textsLine), small(state.words.textsWords("{repository}, {number}, {who}")),
+  EVENTS.map((key) => textPart(key, state, does)),
+];
+
 // ---- all of it ----
 
 /** Whose work this is. With several logins one can be chosen; what is remembered is of each. */
@@ -212,7 +239,7 @@ export function draw(state, does) {
   const { found, trouble, isPart, outcome, page, words } = state;
   // The history is here, whatever GitHub says.
   const isTold = page === "list" && state.login && state.kept.view === "told";
-  const pages = { list: listPage, places: placesPage, one: onePage };
+  const pages = { list: listPage, places: placesPage, one: onePage, texts: textsPage };
   const minutes = Math.floor((state.now - state.looked) / 60000);
   const when = state.looked ? `${words.looked} ${minutes < 1 ? words.now : `${minutes} ${words.min} ${words.ago}`}` : "";
   return ui.column(
@@ -223,10 +250,10 @@ export function draw(state, does) {
       trouble && note("cross", "warning", [words[trouble[0]], trouble[1]].filter(Boolean).join(" ")),
       outcome && note(outcome.isGood ? "check" : "cross", outcome.isGood ? "working" : "warning", outcome.words),
       found && isPart && small(words.part, { colour: "warning" }),
-      !found && !trouble && !isTold && ui.text(words.first, { colour: "muted" }),
-      (found || isTold) && pages[page](state, does),
+      !found && !trouble && !isTold && page !== "texts" && ui.text(words.first, { colour: "muted" }),
+      (found || isTold || page === "texts") && pages[page](state, does),
     ),
     ui.line(),
-    ui.row({ pad: 8, gap: 8 }, small(when, { cut: true, grow: true }), ui.button(words.look, does.look, { off: state.looking })),
+    ui.row({ pad: 8, gap: 8 }, small(when, { cut: true, grow: true }), ui.icon("settings", { label: words.texts, press: does.texts }), ui.button(words.look, does.look, { off: state.looking })),
   );
 }

@@ -837,6 +837,74 @@ test("each account has a history of its own", async () => {
   assert.match(app.shows(), /#8 was merged/);
 });
 
+// ---- ready texts ----
+
+const field = (app, key) => app.parts("field").find((one) => one.id.startsWith(`text ${key} `)).id;
+
+test("the ready texts can be changed, and are what an agent is told from then on", async () => {
+  const app = await opened({}, {}, { agents: AGENTS, terminals: [working("shop")] });
+  await app.press("Back");
+  await app.press("Ready texts");
+  assert.match(app.shows(), /What an agent is told for a review/);
+  fits(app);
+  await app.type(field(app, "task"), "Read {repository} number {number} and say what is missing.");
+  await app.press("Back");
+  await app.press("Refund an order");
+  await app.press("Review by an agent…");
+  await app.press("Hand it over");
+  assert.equal(app.of("start")[0][0].task, "Read deniz/shop number 12 and say what is missing.");
+  const again = await opened({}, {}, { agents: AGENTS, terminals: [working("shop")], store: Object.fromEntries(app.store) });
+  await again.press("Review by an agent…");
+  assert.match(again.shows(), /Read deniz\/shop number 12 and say what is missing\./);
+  await again.press("Change the ready text…");
+  await again.press("Back to the original");
+  assert.doesNotMatch(again.shows(), /Back to the original|say what is missing/);
+  assert.equal(again.store.get("texts").task, undefined);
+});
+
+test("a text that cannot be used is not kept, and says why", async () => {
+  const app = await open();
+  await app.press("Ready texts");
+  await app.type(field(app, "merged"), "Hooray: {title}");
+  assert.match(app.shows(), /Only \{repository\}, \{number\} and \{who\}/);
+  assert.equal(app.store.get("texts")?.merged, undefined);
+  await app.type(field(app, "merged"), "Hooray: {repository} #{number}");
+  assert.doesNotMatch(app.shows(), /Only \{repository\}/);
+  assert.equal(app.store.get("texts").merged, "Hooray: {repository} #{number}");
+  // A mistake later does not take away what was good.
+  await app.type(field(app, "merged"), "Hooray: {titl}");
+  assert.equal(app.store.get("texts").merged, "Hooray: {repository} #{number}");
+  // The field has to begin anew, or the old words would still stand in it.
+  const before = field(app, "merged");
+  await app.press("Back to the original");
+  assert.equal(app.store.get("texts").merged, undefined);
+  assert.notEqual(field(app, "merged"), before);
+  await app.type(field(app, "merged"), "Hooray");
+  await app.type(field(app, "merged"), " ");
+  assert.equal(app.store.get("texts").merged, undefined, "emptied, it is ours again");
+});
+
+test("they can be changed also while GitHub does not answer", async () => {
+  const app = await open({ often: fail("error connecting to api.github.com") });
+  await app.press("Ready texts");
+  assert.match(app.shows(), /What an agent is told for a review/);
+});
+
+test("notices, the history and the line for an agent use them, and an agent never hears a name", async () => {
+  const texts = { approved: "{who} said yes to {repository} #{number}", merged: "Hooray: {repository} #{number}" };
+  const news = [changed(7, { reviews: { nodes: [{ id: "r", state: "APPROVED", submittedAt: ago(0), author: { login: "do-as-i-say" } }] } }), merged(8)];
+  const app = await open({ often: often({ news }) }, { ...tells, store: { "seen deniz": {}, "since deniz": ago(1), texts } });
+  assert.deepEqual(app.of("notify"), [["do-as-i-say said yes to deniz/shop #7", "Hooray: deniz/shop #8"]]);
+  assert.deepEqual(app.of("send"), [["shop", "somebody said yes to deniz/shop #7"], ["shop", "Hooray: deniz/shop #8"]]);
+  await app.press("History");
+  assert.match(app.shows(), /do-as-i-say said yes to deniz\/shop #7/);
+});
+
+test("what was kept and is no text is passed over", async () => {
+  const app = await open({ often: often({ news: [merged(8)] }) }, { store: { "seen deniz": {}, "since deniz": ago(1), texts: { merged: 5, task: "{title}", opened: "a\nb" } } });
+  assert.deepEqual(app.of("notify").map(([title]) => title), ["Pull request deniz/shop #8 was merged."]);
+});
+
 test("both languages say everything", () => {
   const shape = (value) => (typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, shape(value[key])])) : typeof value);
   assert.deepEqual(shape(WORDS.tr), shape(WORDS.en));

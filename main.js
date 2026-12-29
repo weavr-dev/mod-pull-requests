@@ -10,6 +10,7 @@ import { questionOften, questionOne, questionRare, readOften, readOne, readRare,
 import { NEW, options, task } from "./hand.js";
 import { draw } from "./panel.js";
 import { remember } from "./told.js";
+import { original, problem, usable } from "./texts.js";
 import { WORDS } from "./words.js";
 
 const OFTEN = 30000;
@@ -44,6 +45,12 @@ let looking = false;
 /** Somebody chose something else while an answer was on its way. */
 let isWanted = false;
 let soon = null;
+
+/** What its owner says in the place of our texts, for every account. */
+let own = usable(weavr.store.get("texts"));
+/** What somebody typed there and cannot be used; and a number, so that a field begins anew. */
+let typing = {};
+let fields = 0;
 
 let page = "list";
 let find = "";
@@ -175,7 +182,7 @@ function question(about) { confirm = { shown: one, ...about, at: Date.now() }; }
 
 const nowFor = (chosen) => ({ ...chosen, ...options(chosen, { terminals: weavr.terminals(), agents: weavr.agents(), open: weavr.workspace(), repository: opened.repository }) });
 function beginHand() {
-  const text = task(opened, words());
+  const text = task(opened, words(), own);
   hand = { id: ++hands, to: NEW, agent: kept.agent, place: null, text, first: text };
   form = "agent";
 }
@@ -273,11 +280,11 @@ function keepTold(list) {
 /** One notice for all of them: the app does not show a second one right after it. */
 function tell(events) {
   if (!events.length || !weavr.settings().tell) return;
-  const [first, ...others] = events.map((event) => sentence(event, weavr.language));
+  const [first, ...others] = events.map((event) => sentence(event, words(), own));
   weavr.notify(first, [...others.slice(0, TOLD), others.length > TOLD && `+${others.length - TOLD}`].filter(Boolean).join(" ")).catch(() => {});
 }
 function tellAgent(event) {
-  const said = weavr.settings().agent && line(event);
+  const said = weavr.settings().agent && line(event, own);
   if (!said) return;
   const name = event.repository.split("/")[1].toLowerCase();
   const there = weavr.terminals().find((t) => t.agent && t.workspace?.toLowerCase() === name);
@@ -347,6 +354,22 @@ const does = {
     if (isStale) look();
   },
   choose: () => { page = "places"; },
+  texts() {
+    close();
+    [page, typing] = ["texts", {}];
+    fields += 1;
+  },
+  text(key, text) {
+    const why = problem(key, text);
+    typing = { ...typing, [key]: why };
+    if (why) return;
+    own = usable({ ...own, [key]: text === original(key, words()) ? "" : text });
+    keep("texts", own);
+  },
+  original(key) {
+    fields += 1;
+    does.text(key, "");
+  },
   open(pr) {
     close();
     [page, opened] = ["one", pr];
@@ -411,7 +434,7 @@ const does = {
 
 weavr.view(() =>
   draw({
-    login, logins: accounts?.logins ?? [], missing, found, kept, told, says: (event) => sentence(event, weavr.language), known: known(), open: open(), repositories, merged, trouble, isPart, looked, looking, page, find,
+    login, logins: accounts?.logins ?? [], missing, found, kept, told, own, typing, fields, says: (event) => sentence(event, words(), own), known: known(), open: open(), repositories, merged, trouble, isPart, looked, looking, page, find,
     opened, one, isGone, unfolded, way, remove, confirm, busy, form, picks, personFind, handed, hand: form === "agent" ? nowFor(hand) : null,
     outcome: said(), words: words(), now: Date.now(),
   }, does));

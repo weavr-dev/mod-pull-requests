@@ -103,6 +103,7 @@ function agentForm(pr, one, { words, hand }, does) {
     small(words.agentLine),
     ui.field(`line ${hand.id}`, { label: words.agentLine, value: hand.first, change: (text) => does.hand({ text }) }),
     small(hand.text, { colour: "text" }),
+    ui.row(ui.button(words.changeText, does.texts)),
     one?.isStranger && note("people", "warning", words.stranger),
     ui.row({ gap: 6, wrap: true }, ui.button(words.handOver, does.handOver, { main: true, off: !isGood }), no),
   );

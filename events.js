@@ -1,5 +1,7 @@
 // What changed since the last time, and how it is said. No calls to Weavr here.
 import { isPlace } from "./github.js";
+import { fill, original } from "./texts.js";
+import { WORDS } from "./words.js";
 
 const MOST = 400;
 
@@ -30,18 +32,12 @@ export function news(before, { open, changed }, since) {
   return { seen: Object.fromEntries([...known].slice(-MOST)), events };
 }
 
-const SAYS = {
-  en: { opened: "was opened", merged: "was merged", closed: "was closed without merging", comment: "has a new comment", approved: "was approved", changes: "needs changes, says a review", failed: "has failing checks" },
-  tr: { opened: "açıldı", merged: "birleşti", closed: "birleşmeden kapandı", comment: "yeni bir yorum aldı", approved: "onaylandı", changes: "için değişiklik istendi", failed: "kontrollerinden kaldı" },
-};
-
-export function sentence({ repository, number, what, by }, language) {
-  const says = (SAYS[language] ?? SAYS.en)[what];
-  const who = by ? ` (${by})` : "";
-  return language === "tr" ? `${repository} #${number} ${says}${who}.` : `Pull request ${repository} #${number} ${says}${who}.`;
+/** `own`: what its owner has put in the place of our texts. */
+export function sentence(event, words, own = {}) {
+  return fill(own[event.what] ?? original(event.what, words), { ...event, who: event.by }, words.gone);
 }
 
 /** For an agent: only what happened. A login and the name of a repository are words that strangers
  * chose, so the one is left out, and without a plain name there is no line. It hears only of a
- * repository in which its owner may write. */
-export const line = (event) => (event.write && isPlace(event.repository) ? sentence({ ...event, by: null }, "en") : null);
+ * repository in which its owner may write. Ours is in English, whatever its owner speaks. */
+export const line = (event, own = {}) => (event.write && isPlace(event.repository) ? sentence({ ...event, by: null }, WORDS.en, own) : null);
