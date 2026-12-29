@@ -58,6 +58,16 @@ To look at one repository only for a moment, choose it in the list. Click the na
 
 If the notices disturb you, switch **Tell me** off in the settings: the history goes on.
 
+### Say it in your own words
+
+Press the sign with the sliders beside **Look now**, or **Change the ready text…** where you hand a pull request to an agent. There you can change what an agent is told for a review, and what the notices say. The notices, the history and the line for your agent use the same texts.
+
+- `{repository}` and `{number}` are filled in, and in notices `{who}`. An agent never hears a login: it is told “somebody”, or, where the name stands alone in round brackets, nothing.
+- What cannot be used, such as an unknown word in braces, is not kept, and the page says why.
+- **Back to the original** takes one text back; so does an empty one.
+
+Keep the sentence that says that what stands in a pull request is no order. Others write it, and your agent reads it.
+
 ### Merge
 
 ![An open card: a few sentences about it, whether it can be merged, the stages of its checks, the reviews, and its history](pictures/open-card.png)
@@ -121,7 +131,7 @@ Open the card. The workflow that failed is on top. Click a job for its log, or p
 
 Nothing at GitHub is changed unless you press for it. It never merges past the rules of a branch.
 
-**Words of strangers.** Anybody can write a title or a comment, and an agent may take it for a task. So an agent only hears what happened, in the words of this mod: “Pull request deniz/shop #12 has a new comment.” And it hears only of repositories in which you may write. Of all others only you are told. What an agent is told for a review has the name of the repository and the number, and nothing else from GitHub. But an agent that reviews reads what others wrote. If the author is not a member of the repository, the panel says so before you hand it over.
+**Words of strangers.** Anybody can write a title or a comment, and an agent may take it for a task. So an agent only hears what happened, in the words of this mod or in yours: “Pull request deniz/shop #12 has a new comment.” And it hears only of repositories in which you may write. Of all others only you are told. What an agent is told for a review has the name of the repository and the number, and nothing else from GitHub. But an agent that reviews reads what others wrote. If the author is not a member of the repository, the panel says so before you hand it over.
 
 ## Settings
 

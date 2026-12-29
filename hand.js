@@ -1,6 +1,7 @@
 // Handing a pull request to an agent: to whom it can go, and what the agent is told. No calls to
 // Weavr here.
 import { digits, place } from "./github.js";
+import { fill, original } from "./texts.js";
 
 /** No terminal is called so. */
 export const NEW = "new";
@@ -26,7 +27,7 @@ export function workspaces(terminals, open, repository) {
 
 /** What the agent is told. Its owner can change it before it goes. Of what strangers wrote nothing
  * is in it but the name of the repository and the number, and both are plain. */
-export const task = (one, words) => words.task(place(one.repository), digits(one.number));
+export const task = (one, words, own = {}) => fill(own.task ?? original("task", words), { repository: place(one.repository), number: digits(one.number) }, words.gone);
 
 /** What can be chosen now, and what is chosen of it: a terminal can close and an agent can go while
  * somebody reads the form. */
