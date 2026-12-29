@@ -101,7 +101,7 @@ function agentForm(pr, one, { words, hand }, does) {
     isNew && ui.choice("which agent", { label: words.which, value: agent, choices: agents.map(({ id, name }) => ({ id, title: name })), change: (id) => does.hand({ agent: id }) }),
     isNew && ui.choice("in which workspace", { label: words.inWhich, value: place, choices: places.slice(0, 200).map((name) => ({ id: name, title: name })), change: (id) => does.hand({ place: id }) }),
     small(words.agentLine),
-    ui.field(`line ${hand.id}`, { label: words.agentLine, value: hand.first, change: (text) => does.hand({ text }) }),
+    ui.field(`line ${hand.id}`, { wrap: true, label: words.agentLine, value: hand.first, change: (text) => does.hand({ text }) }),
     small(hand.text, { colour: "text" }),
     ui.row(ui.button(words.changeText, does.texts)),
     one?.isStranger && note("people", "warning", words.stranger),

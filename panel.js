@@ -202,7 +202,7 @@ function textPart(key, { own, typing, fields, words }, does) {
   return ui.column(
     { gap: 4 },
     title(words.textOf[key]),
-    ui.field(`text ${key} ${fields}`, { label: words.textOf[key], value: own[key] ?? original(key, words), change: (text) => does.text(key, text) }),
+    ui.field(`text ${key} ${fields}`, { wrap: true, label: words.textOf[key], value: own[key] ?? original(key, words), change: (text) => does.text(key, text) }),
     Boolean(why) && note("cross", "warning", typeof words.textNot[why] === "function" ? words.textNot[why](together) : words.textNot[why]),
     // The field is one line; all of it stands here.
     key === "task" && [small(own.task ?? original("task", words), { colour: "text" }), small(words.textsWords(together)), small(words.textsCare)],
