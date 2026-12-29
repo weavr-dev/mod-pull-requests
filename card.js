@@ -186,7 +186,7 @@ export function onePage(state, does) {
   return [
     ui.row({ gap: 6 }, ui.icon("back", { label: words.back, press: does.back }), small(where(pr), { cut: true, grow: true }), logins.length > 1 && small(`@${login}`, { cut: true })),
     ui.text(pr.title, { size: 14, weight: "bold" }),
-    one ? sentences(one, words, now).map((text, i) => ui.text(text, { size: 12, colour: i ? "text" : "muted" })) : small([words.into(pr.base), long(Math.max(0, now - pr.created), words)].join(" · ")),
+    one ? sentences(one, words, now).map((text, i) => ui.text(text, { size: 12, colour: i ? "text" : "muted" })) : pr.base && small([words.into(pr.base), long(Math.max(0, now - pr.created), words)].join(" · ")),
     one?.labels.length > 0 && ui.row({ gap: 5, wrap: true }, ui.icon("tag", { size: 12 }), one.labels.map((name) => ui.badge(name))),
     actions(pr, one, state, does),
     busy && note("clock", "muted", words.working),

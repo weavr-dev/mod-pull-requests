@@ -34,6 +34,13 @@ test("a list that GitHub did not give changes nothing in the memory", () => {
   assert.deepEqual(news(seen, { open: null, changed: [] }, SINCE), { seen, events: [] });
 });
 
+test("each says when it happened, where GitHub does, and what it is about", () => {
+  const parts = { mine: [pull(3, { checks: { FAILURE: 1 } })], news: [changed(1, { merged: true, state: "MERGED", closedAt: ago(7) }), changed(2, comment("a", 5))] };
+  const before = { "https://github.com/deniz/shop/pull/3": { state: "open", said: [], checks: "SUCCESS" } };
+  const { events } = news(before, read(parts), SINCE);
+  assert.deepEqual(events.map(({ number, title, at }) => [number, title, at]), [[1, "Change 1", ago(7)], [2, "Change 2", ago(5)], [3, "Change 3", null]]);
+});
+
 test("somebody else's that was opened is told, mine not", () => {
   assert.deepEqual(what({}, { others: [changed(3, { by: "elif" }), changed(4)] }), [[3, "opened", null]]);
 });

@@ -19,6 +19,7 @@ Your open pull requests on GitHub with their checks, by repository, beside your 
 - **Run failed checks again** and **update the branch** with one press.
 - **The account you mean.** It shows the pull requests of the account that Weavr uses. If `gh` has several, you choose at the top.
 - **News:** when one is merged, closed, approved, commented on or fails, you hear of it, and if you like the agent that works there does too.
+- **History:** every notice stays in the panel, by day, so you can read later what you missed.
 
 ![The panel from close: the account, the numbers, and the first cards with conflicts, changes wanted, and running checks](pictures/panel.png)
 
@@ -48,6 +49,14 @@ If `gh` has several accounts, choose one at the top. The choice stays until Weav
 3. A new repository gets its tick by itself. Switch that off at the top if you do not want it.
 
 To look at one repository only for a moment, choose it in the list. Click the name of a repository to fold its cards. All of this is kept for each GitHub account.
+
+### Read what you missed
+
+![The history: notices by day, the two new ones on top with a border](pictures/history.png)
+
+**History**, beside the views, has everything this mod told you, by day and with its time. A bell with a number says how many are new. Click a line to open its pull request; the other mouse button opens it on GitHub or copies its address. What was new keeps its border until you go to another view.
+
+If the notices disturb you, switch **Tell me** off in the settings: the history goes on.
 
 ### Merge
 
@@ -118,7 +127,7 @@ Nothing at GitHub is changed unless you press for it. It never merges past the r
 
 | Setting | At first |
 | --- | --- |
-| Tell me | on |
+| Tell me: show a notice. The history is kept either way | on |
 | Also tell the agent in the workspace named like your repository | off |
 | Also every pull request of (owner or owner/repository) | empty |
 | Begin with this GitHub account | empty: the one Weavr uses |
@@ -129,7 +138,8 @@ The last one was **Only this GitHub account** before version 2.1. An account you
 
 - It looks every 30 seconds while something is open, else every five minutes. The repositories and the chart are asked for every 15 minutes, or when you press **Look now**.
 - Up to 60 pull requests for each view, up to 100 repositories, those with the newest commits first.
-- What is new since the last look comes as one notice: the first in its title, up to five more below.
+- What is new since the last look comes as one notice: the first in its title, up to five more below. The history has each of them.
+- The history begins with version 2.2 and keeps the last 200 for each GitHub account, on this computer only. It shows the repositories that are ticked.
 - The number of approvals counts only people who may write to the repository.
 - The chart shows your own merged pull requests, at most 100 for a day.
 - A repository with a merge queue: merge it on GitHub.
