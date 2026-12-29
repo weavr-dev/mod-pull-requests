@@ -11,13 +11,13 @@ const MOST = 400;
 export function news(before, { open, changed }, since) {
   const known = new Map(Object.entries(before ?? {}));
   const events = [];
-  const add = (pr, what, by = null) => events.push({ repository: pr.repository, number: pr.number, address: pr.address, write: pr.write, what, by });
+  const add = (pr, what, by = null, at = null) => events.push({ repository: pr.repository, number: pr.number, address: pr.address, title: pr.title, write: pr.write, what, by, at });
   const late = (time) => !time || time > since;
   for (const pr of changed) {
     const old = known.get(pr.address);
     if (!old && pr.state === "open" && !pr.own) add(pr, "opened");
-    if (pr.state !== "open" && old?.state !== pr.state && (old || late(pr.closed))) add(pr, pr.state);
-    for (const one of pr.said) if (!old?.said?.includes(one.id) && late(one.at)) add(pr, one.what, one.by);
+    if (pr.state !== "open" && old?.state !== pr.state && (old || late(pr.closed))) add(pr, pr.state, null, pr.closed);
+    for (const one of pr.said) if (!old?.said?.includes(one.id) && late(one.at)) add(pr, one.what, one.by, one.at);
     known.delete(pr.address);
     known.set(pr.address, { ...old, state: pr.state, said: pr.said.map((one) => one.id) });
   }

@@ -49,7 +49,7 @@ export function sentences(one, words, now) {
   return [about.join(" "), [...waits(one, words), ...checked].filter(Boolean).join(" ")];
 }
 
-const SIGNS = {
+export const SIGNS = {
   opened: ["pull-request", "accent"], commits: ["branch", "muted"], forced: ["branch", "warning"], comment: ["comment", "muted"], reviewed: ["comment", "muted"],
   approved: ["check", "working"], changes: ["cross", "warning"], asked: ["people", "muted"], unasked: ["people", "muted"], labelled: ["tag", "muted"], unlabelled: ["tag", "muted"],
   ready: ["pull-request", "accent"], draft: ["draft", "muted"], later: ["clock", "accent"], merged: ["merged", "accent"], closed: ["cross", "danger"], reopened: ["pull-request", "accent"],

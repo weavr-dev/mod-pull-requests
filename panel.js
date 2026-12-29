@@ -4,7 +4,8 @@ import { LOOKS, note, sign, small, where } from "./bits.js";
 import { onePage } from "./card.js";
 import { offered } from "./change.js";
 import { days } from "./github.js";
-import { long } from "./story.js";
+import { SIGNS, long } from "./story.js";
+import { byDay, clock } from "./told.js";
 
 const CARDS = 60;
 const MARKS = 20;
@@ -100,40 +101,77 @@ function shownIn(found, kept) {
   return { list, all: found.list ? list.length + more : found.all, more, hidden: (found.list ?? []).filter((pr) => !isTicked(kept.ticks, pr.repository)).length };
 }
 
-function tab(what, all, { kept, words }, does) {
+function tab(what, all, { kept, words, told }, does) {
   const isOn = kept.view === what;
+  const fresh = what === "told" && !isOn ? told.filter((one) => one.isNew && isShown(one, kept)).length : 0;
   return ui.row(
     { gap: 5, pad: 5, radius: 5, back: isOn ? "chosen" : undefined, press: () => does.view(what) },
     ui.text(words[what], { size: 12, colour: isOn ? "text" : "muted" }),
     all !== null && small(all, { weight: "bold", colour: isOn ? "text" : "muted" }),
+    fresh > 0 && [ui.icon("bell", { size: 12, colour: "warning" }), small(fresh, { weight: "bold", colour: "warning" })],
   );
+}
+
+// ---- what was told ----
+
+const FAILED = LOOKS.failed;
+const isShown = (one, kept) => isTicked(kept.ticks, one.repository) && (!kept.place || kept.place === one.repository);
+
+function toldRow(one, { says, words }, does) {
+  const [icon, colour] = SIGNS[one.what] ?? FAILED;
+  return ui.row(
+    {
+      gap: 7, pad: 7, radius: 6, align: "start", back: one.isNew ? "raised" : undefined, border: one.isNew ? "accent" : undefined, tip: one.title, press: () => does.open(one),
+      menu: [{ title: words.github, press: () => does.page(one.address) }, { title: words.copy, press: () => does.copy(one.address) }],
+    },
+    ui.icon(icon, { size: 13, colour }),
+    ui.column({ grow: true, gap: 2 }, ui.text(says(one), { size: 12, weight: one.isNew ? "bold" : undefined }), small(one.title, { cut: true })),
+    small(clock(one.at)),
+  );
+}
+
+function toldPart(state, does) {
+  const { told, kept, words, now } = state;
+  const name = ({ ago, day, month, year }) => [words.today, words.yesterday][ago] ?? [day, words.months[month], year].filter(Boolean).join(" ");
+  const days = byDay(told.filter((one) => isShown(one, kept)), now);
+  if (!days.length) return note("bell", "muted", words.emptyTold);
+  return days.map((day) => ui.column({ gap: 4 }, small(name(day), { weight: "bold" }), day.list.map((one) => toldRow(one, state, does))));
 }
 
 const EMPTY = { mine: "emptyMine", asked: "emptyAsked", everything: "emptyEverything" };
 
-function listPage(state, does) {
-  const { found, kept, known, words } = state;
-  const { list, all, more, hidden } = shownIn(found[kept.view], kept);
-  const ticked = known.filter((name) => isTicked(kept.ticks, name));
-  const offered = [...new Set([...(kept.place ? [kept.place] : []), ...ticked])].slice(0, CHOICES - 1);
+/** The cards of the chosen view. */
+function openPart({ list, more, hidden }, ticked, state, does) {
+  const { found, kept, words } = state;
   const isAsked = kept.view !== "everything" || found.everything?.list || !ticked.length;
   // The cards of folded repositories take no room.
   let room = CARDS;
   const drawn = groups(list).map((one) => ({ ...one, list: one.list.slice(0, kept.folds.includes(one.name) ? undefined : (room -= one.list.length) < 0 ? Math.max(0, room + one.list.length) : undefined) })).filter((one) => one.list.length);
   return [
-    head(list, all, state),
-    ui.row({ gap: 4, wrap: true }, ["mine", "asked", "everything"].map((what) => tab(what, shownIn(found[what], kept).all, state, does))),
+    !isAsked && ui.text(words.first, { colour: "muted" }),
+    isAsked && !list.length && note("check", "muted", kept.view === "everything" && !ticked.length ? words.noneTicked : words[EMPTY[kept.view]]),
+    drawn.length === 1 && !kept.folds.includes(drawn[0].name) ? drawn[0].list.map((pr) => card(pr, state, does)) : drawn.map((one) => group(one, state, does)),
+    more > 0 && small(words.more(more)),
+    hidden > 0 && !kept.place && small(words.hidden(hidden)),
+  ];
+}
+
+function listPage(state, does) {
+  const { found, kept, known, words } = state;
+  const isTold = kept.view === "told";
+  const shown = shownIn(found?.[kept.view], kept);
+  const ticked = known.filter((name) => isTicked(kept.ticks, name));
+  const offered = [...new Set([...(kept.place ? [kept.place] : []), ...ticked])].slice(0, CHOICES - 1);
+  return [
+    !isTold && head(shown.list, shown.all, state),
+    ui.row({ gap: 4, wrap: true }, ["mine", "asked", "everything", "told"].map((what) => tab(what, shownIn(found?.[what], kept).all, state, does))),
     known.length > 1 && ui.row(
       { gap: 6 },
       ui.column({ grow: true }, ui.choice("repository", { label: words.repository, value: kept.place ?? ALL, choices: [{ id: ALL, title: words.all }, ...offered.map((name) => ({ id: name, title: name }))], change: (id) => does.place(id === ALL ? null : id) })),
       ui.icon("filter", { label: words.choose, press: does.choose }),
     ),
     ticked.length > offered.length && small(words.cut(CHOICES - 1)),
-    !isAsked && ui.text(words.first, { colour: "muted" }),
-    isAsked && !list.length && note("check", "muted", kept.view === "everything" && !ticked.length ? words.noneTicked : words[EMPTY[kept.view]]),
-    drawn.length === 1 && !kept.folds.includes(drawn[0].name) ? drawn[0].list.map((pr) => card(pr, state, does)) : drawn.map((one) => group(one, state, does)),
-    more > 0 && small(words.more(more)),
-    hidden > 0 && !kept.place && small(words.hidden(hidden)),
+    isTold ? toldPart(state, does) : openPart(shown, ticked, state, does),
   ];
 }
 
@@ -172,6 +210,8 @@ function account({ login, logins, missing, words }, does) {
 
 export function draw(state, does) {
   const { found, trouble, isPart, outcome, page, words } = state;
+  // The history is here, whatever GitHub says.
+  const isTold = page === "list" && state.login && state.kept.view === "told";
   const pages = { list: listPage, places: placesPage, one: onePage };
   const minutes = Math.floor((state.now - state.looked) / 60000);
   const when = state.looked ? `${words.looked} ${minutes < 1 ? words.now : `${minutes} ${words.min} ${words.ago}`}` : "";
@@ -183,8 +223,8 @@ export function draw(state, does) {
       trouble && note("cross", "warning", [words[trouble[0]], trouble[1]].filter(Boolean).join(" ")),
       outcome && note(outcome.isGood ? "check" : "cross", outcome.isGood ? "working" : "warning", outcome.words),
       found && isPart && small(words.part, { colour: "warning" }),
-      !found && !trouble && ui.text(words.first, { colour: "muted" }),
-      found && pages[page](state, does),
+      !found && !trouble && !isTold && ui.text(words.first, { colour: "muted" }),
+      (found || isTold) && pages[page](state, does),
     ),
     ui.line(),
     ui.row({ pad: 8, gap: 8 }, small(when, { cut: true, grow: true }), ui.button(words.look, does.look, { off: state.looking })),

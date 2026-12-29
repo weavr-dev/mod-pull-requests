@@ -765,6 +765,78 @@ test("of several news an agent hears only what is for it, also of failed checks"
   assert.deepEqual(later.of("send"), [["shop", "Pull request deniz/shop #4 has failing checks."]]);
 });
 
+// ---- what was told ----
+
+const merged = (number, more = {}) => changed(number, { state: "MERGED", merged: true, closedAt: ago(0), ...more });
+const spoke = (number, more = {}) => changed(number, { comments: { nodes: [{ id: `c${number}`, createdAt: ago(0.5), author: { login: "elif" } }] }, ...more });
+
+test("every notice stays in the history, the newest first, and leads to its pull request", async () => {
+  const app = await open({ often: often({ news: [spoke(7), merged(8)] }), one: one(7) });
+  assert.equal(app.of("notify").length, 1);
+  assert.match(app.shows(), /History <bell> 2/);
+  await app.press("History");
+  const text = app.shows();
+  assert.match(text, /Today\n<merged> Pull request deniz\/shop #8 was merged\. \/ Change 8 \d\d:\d\d\n<comment> Pull request deniz\/shop #7 has a new comment \(elif\)\. \/ Change 7 \d\d:\d\d/);
+  assert.doesNotMatch(text, /ring|<bell>/);
+  fits(app);
+  await app.press("Pull request deniz/shop #7");
+  assert.match(said(asked(app, "one").at(-1)), /number: 7/);
+  await app.press("Back");
+  assert.match(app.shows(), /Today/);
+  assert.deepEqual(app.menu("#8").map((row) => row.title), ["Open on GitHub", "Copy the address"]);
+});
+
+test("what is new is counted until one has looked at it", async () => {
+  const news = [merged(8)];
+  const app = await open({ often: () => often({ news }) });
+  await app.press("History");
+  assert.equal(app.parts("row").filter((row) => row.border === "accent").length, 1);
+  news.push(spoke(9, { comments: { nodes: [{ id: "c9", createdAt: ago(0), author: { login: "elif" } }] } }));
+  await app.pass(310000);
+  assert.equal(app.parts("row").filter((row) => row.border === "accent").length, 2, "what comes meanwhile is new, too");
+  await app.press("Mine");
+  assert.doesNotMatch(app.shows(), /<bell>/);
+  await app.press("History");
+  assert.equal(app.parts("row").filter((row) => row.border === "accent").length, 0);
+});
+
+test("the history is there after a restart, without GitHub, and also with the notices off", async () => {
+  const first = await open({ often: often({ news: [merged(8)] }) }, { settings: { ...base.settings, tell: false } });
+  assert.equal(first.of("notify").length, 0);
+  await first.press("History");
+  const again = await open({ often: fail("error connecting to api.github.com") }, { store: Object.fromEntries(first.store) });
+  assert.match(again.shows(), /GitHub cannot be reached\.[\s\S]*Today\n<merged> Pull request deniz\/shop #8/);
+  // And while the first answer is still on its way.
+  const early = await open({ often: () => new Promise(() => {}) }, { store: Object.fromEntries(first.store) });
+  assert.match(early.shows(), /#8 was merged/);
+  assert.doesNotMatch(early.shows(), /Asking GitHub/);
+});
+
+test("the history shows the chosen repositories, and says when there is none yet", async () => {
+  const news = [merged(8), merged(9, { repository: "elif/till" })];
+  const app = await open({ often: often({ news }), rare: rare({ repositories: { "deniz/shop": 1, "elif/till": 1 } }) });
+  await app.press("History");
+  await app.choose("repository", "elif/till");
+  assert.match(app.shows(), /elif\/till #9/);
+  assert.doesNotMatch(app.shows(), /deniz\/shop #8/);
+  const none = await open();
+  await none.press("History");
+  assert.match(none.shows(), /Nothing has happened yet\./);
+  fits(none);
+});
+
+test("each account has a history of its own", async () => {
+  const accounts = () => ({ logins: ["deniz", "elif"], active: "deniz" });
+  const app = await open({ often: (args, on) => (on.as.at(-1) === "elif" ? often({ login: "elif" }) : often({ news: [merged(8)] })), rare: (args, on) => rare({ login: on.as.at(-1) }) }, { accounts });
+  await app.press("History");
+  assert.match(app.shows(), /#8 was merged/);
+  await app.choose("account", "elif");
+  await app.press("History");
+  assert.doesNotMatch(app.shows(), /#8 was merged/);
+  await app.choose("account", "deniz");
+  assert.match(app.shows(), /#8 was merged/);
+});
+
 test("both languages say everything", () => {
   const shape = (value) => (typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, shape(value[key])])) : typeof value);
   assert.deepEqual(shape(WORDS.tr), shape(WORDS.en));

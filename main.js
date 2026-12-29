@@ -9,6 +9,7 @@ import { line, news, sentence } from "./events.js";
 import { questionOften, questionOne, questionRare, readOften, readOne, readRare, typed } from "./github.js";
 import { NEW, options, task } from "./hand.js";
 import { draw } from "./panel.js";
+import { remember } from "./told.js";
 import { WORDS } from "./words.js";
 
 const OFTEN = 30000;
@@ -31,6 +32,8 @@ let login = null;
 let missing = null;
 let kept = null;
 let found = null;
+/** What its owner was told of this login. */
+let told = [];
 let repositories = null;
 let merged = null;
 let rareAt = 0;
@@ -96,6 +99,7 @@ function belongsTo(name) {
   [login, found, repositories, merged, rareAt, looked, find] = [name, null, null, null, 0, 0, ""];
   close();
   kept = keptOf(name);
+  told = name ? weavr.store.get(`told ${name}`, []) : [];
 }
 
 const wouldBe = (chosen) => whose({ accounts, weavr: weavr.login(), first: first(), chosen });
@@ -254,10 +258,16 @@ function tellNews(got, before, from, asked) {
   // The first look at a login only learns how things are, but for what an older version knew.
   const isNews = (event) => isTicked(kept.ticks, event.repository) && (before.isOwn || before.seen?.[event.address]);
   const all = events.filter(isNews);
+  if (all.length) keepTold(remember(told, all, Date.now()));
   tell(all);
   all.forEach(tellAgent);
   // The days are another picture now.
   if (events.some((event) => event.what === "merged")) rareAt = 0;
+}
+
+function keepTold(list) {
+  told = list;
+  keep(`told ${login}`, told);
 }
 
 /** One notice for all of them: the app does not show a second one right after it. */
@@ -361,6 +371,8 @@ const does = {
   handOver,
   toDraft: (shown) => act({ kind: "draft" }, shown, [draftLine(shown, true)]),
   view(view) {
+    // Whoever leaves the history has seen it.
+    if (kept.view === "told" && view !== "told" && told.some((one) => one.isNew)) keepTold(told.map((one) => ({ ...one, isNew: false })));
     change({ view });
     if (view === "everything" && !found?.everything?.list) look();
   },
@@ -399,7 +411,7 @@ const does = {
 
 weavr.view(() =>
   draw({
-    login, logins: accounts?.logins ?? [], missing, found, kept, known: known(), open: open(), repositories, merged, trouble, isPart, looked, looking, page, find,
+    login, logins: accounts?.logins ?? [], missing, found, kept, told, says: (event) => sentence(event, weavr.language), known: known(), open: open(), repositories, merged, trouble, isPart, looked, looking, page, find,
     opened, one, isGone, unfolded, way, remove, confirm, busy, form, picks, personFind, handed, hand: form === "agent" ? nowFor(hand) : null,
     outcome: said(), words: words(), now: Date.now(),
   }, does));

@@ -2,7 +2,7 @@
 export const WORDS = {
   en: {
     first: "Asking GitHub…", look: "Look now", looked: "Looked", now: "just now", ago: "ago", s: "s", min: "min", h: "h", d: "d", back: "Back",
-    mine: "Mine", asked: "For my review", everything: "Everything", all: "All repositories", repository: "Repository", choose: "Choose repositories",
+    mine: "Mine", asked: "For my review", everything: "Everything", told: "History", today: "Today", yesterday: "Yesterday", emptyTold: "Nothing has happened yet. From now on every notice stays here.", all: "All repositories", repository: "Repository", choose: "Choose repositories",
     failed: "Checks failed", running: "Checks running", passed: "Checks passed", none: "No checks", conflicts: "Conflicts", changes: "Changes wanted", waits: "Waits for a review", draft: "Draft", approved: "Approved", later: "Merges by itself",
     marks: ({ failed, running, passed }) => [failed && `${failed} failed`, running && `${running} run`, passed && `${passed} passed`].filter(Boolean).join(", "),
     needs: (n) => (n === 1 ? "1 needs you" : `${n} need you`), calm: "Nothing here needs you.",
@@ -36,7 +36,7 @@ export const WORDS = {
   },
   tr: {
     first: "GitHub'a soruluyor…", look: "Şimdi bak", looked: "Bakıldı:", now: "az önce", ago: "önce", s: "sn", min: "dk", h: "sa", d: "g", back: "Geri",
-    mine: "Benimkiler", asked: "İncelemem bekleniyor", everything: "Hepsi", all: "Bütün depolar", repository: "Depo", choose: "Depoları seç",
+    mine: "Benimkiler", asked: "İncelemem bekleniyor", everything: "Hepsi", told: "Geçmiş", today: "Bugün", yesterday: "Dün", emptyTold: "Henüz bir şey olmadı. Bundan sonra her haber burada durur.", all: "Bütün depolar", repository: "Depo", choose: "Depoları seç",
     failed: "Kontroller kaldı", running: "Kontroller sürüyor", passed: "Kontroller geçti", none: "Kontrol yok", conflicts: "Çakışma var", changes: "Değişiklik istendi", waits: "İnceleme bekliyor", draft: "Taslak", approved: "Onaylandı", later: "Kendiliğinden birleşecek",
     marks: ({ failed, running, passed }) => [failed && `${failed} kaldı`, running && `${running} sürüyor`, passed && `${passed} geçti`].filter(Boolean).join(", "),
     needs: (n) => `${n} tanesi seni bekliyor`, calm: "Burada seni bekleyen bir şey yok.",
