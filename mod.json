@@ -6,7 +6,7 @@
     "en": "Your open pull requests on GitHub with their checks, by repository. Ask for reviews, hand one to an agent, merge, run failed checks again, hear when one is merged, reviewed or commented on, and read later what you missed.",
     "tr": "GitHub'daki açık pull request'lerin, kontrolleriyle ve depolara göre. İnceleme iste, bir ajana incelet, birleştir, kalan kontrolleri yeniden çalıştır; biri birleşince, incelenince ya da yorum gelince haberin olsun, kaçırdığını sonra oku."
   },
-  "version": "2.3.0",
+  "version": "2.3.1",
   "needs": "1.0.40",
   "author": "weavr-dev",
   "home": "https://github.com/weavr-dev/mod-pull-requests",
